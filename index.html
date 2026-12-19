@@ -91,7 +91,7 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 [hidden]{display:none!important}
 </style>
 <div class="slot">
-  <p class="hint" id="hint">Touche un bouton pour le lancer, retouche-le pour mettre en pause. Appui long pour choisir celui que la voix démarre.</p>
+  <p class="hint" id="hint">Touche un bouton pour le lancer, retouche-le pour mettre en pause. Voix active : un appui choisit le bouton, la voix le lance.</p>
   <div class="transport" id="transport" hidden>
     <button type="button" class="main" id="tPause">Pause</button>
     <button type="button" id="tRestart">Recommencer</button>
@@ -257,6 +257,7 @@ function build(){
     main.addEventListener("click",function(){
       if(lp){lp=false;return}
       if(run&&run.i===i){if(run.paused)resume();else pause()}
+      else if(voiceOn&&state.sel!==i){stop();select(i)}   /* voix active : on choisit, la voix lancera */
       else{select(i);start(i)}
     });
     edit.addEventListener("click",function(){openSheet(i)});
@@ -279,7 +280,7 @@ function paint(){
   $("transport").hidden=!run;$("hint").hidden=!!run;
   if(run)$("tPause").textContent=run.paused?"Reprendre":"Pause";
 }
-function select(i){state.sel=i;save();paint()}
+function select(i){state.sel=i;save();paint();if(voiceOn)vstat.textContent=listenText()}
 
 /* ---------- son ---------- */
 function ensureCtx(){
@@ -302,6 +303,20 @@ function beep(t,freq,dur,vol,type){
   o.connect(g);g.connect(ctx.destination);
   o.start(t);o.stop(t+dur+0.02);
   run.nodes.push({o:o,t:t+dur});
+}
+/* Petit signal montant : la voix a été comprise, le chrono part. */
+function chirp(){
+  if(!ctx)return;
+  var t=ctx.currentTime+0.02;
+  [[660,0],[990,0.09]].forEach(function(n){
+    var o=ctx.createOscillator(),g=ctx.createGain();
+    o.type="sine";o.frequency.value=n[0];
+    g.gain.setValueAtTime(0,t+n[1]);
+    g.gain.linearRampToValueAtTime(0.5,t+n[1]+0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+n[1]+0.1);
+    o.connect(g);g.connect(ctx.destination);
+    o.start(t+n[1]);o.stop(t+n[1]+0.13);
+  });
 }
 function segStart(g){var pl=run.plan;return run.t0+Math.floor(g/pl.n)*pl.pass+pl.cum[g%pl.n]}
 function scheduleSeg(g){
@@ -492,8 +507,8 @@ function fire(cmd){
   lastFire=now;
   if(cmd==="pause"){
     if(run&&!run.paused){pause();vstat.textContent="Entendu, en pause. Dis "+wordsLabel()+" pour reprendre."}
-  }else if(run&&run.paused&&run.i===state.sel){resume();vstat.textContent="Entendu, ça reprend."}
-  else{start(state.sel);vstat.textContent="Entendu, "+selName()+" est lancé."}
+  }else if(run&&run.paused&&run.i===state.sel){resume();chirp();vstat.textContent="Entendu, ça reprend."}
+  else{start(state.sel);chirp();vstat.textContent="Entendu, "+selName()+" est lancé."}
 }
 /* texts : les lectures possibles de la même phrase ; key : identifiant de la phrase en cours. */
 function onSpeech(texts,final,key){
