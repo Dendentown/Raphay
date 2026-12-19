@@ -1,4 +1,4 @@
-# Quatre chronos
+# Raphey
 
 Quatre boutons de chrono programmables, à installer sur le téléphone depuis le navigateur.
 

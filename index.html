@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quatre chronos</title>
+<title>Raphey</title>
 <meta name="claude:search" content="Minuteur à quatre boutons programmables. Chaque bouton lance un chrono ou un programme de plusieurs chronos à la suite, répétés ou non, avec pause et reprise. Trois tics marquent les trois dernières secondes puis une sonnerie retentit. Un appui long choisit le bouton que la voix démarre en disant start ou top. Minuteur d'intervalles, chrono de séries, interval timer.">
 <meta name="theme-color" content="#0f151d">
 <link rel="manifest" href="manifest.webmanifest">
@@ -48,9 +48,9 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 .banner .yes{background:var(--bg);color:var(--ink)}
 .banner .no{background:transparent;color:var(--bg);border-color:currentColor}
 </style>
-<claude-header class="top"><h1>Quatre chronos</h1><button type="button" class="install" id="install" hidden>Installer</button></claude-header>
+<claude-header class="top"><h1>Raphey</h1><button type="button" class="install" id="install" hidden>Installer</button></claude-header>
 <div class="banner" id="banner" role="dialog" aria-label="Installer l'application" hidden>
-  <p id="bannerText">Installer Quatre chronos sur cet appareil ?</p>
+  <p id="bannerText">Installer Raphey sur cet appareil ?</p>
   <button type="button" class="yes" id="bannerYes">Installer</button>
   <button type="button" class="no" id="bannerNo">Plus tard</button>
 </div>
@@ -582,7 +582,7 @@ function initInstall(){
   }
   window.addEventListener("beforeinstallprompt",function(ev){
     ev.preventDefault();deferred=ev;btn.hidden=false;
-    $("bannerText").textContent="Installer Quatre chronos sur cet appareil ?";
+    $("bannerText").textContent="Installer Raphey sur cet appareil ?";
     $("bannerYes").hidden=false;banner.hidden=false;
   });
   window.addEventListener("appinstalled",hideAll);
