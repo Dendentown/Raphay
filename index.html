@@ -105,7 +105,7 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 .mic{border:0;border-radius:999px;padding:10px 16px;font-weight:600;background:var(--ink);color:var(--bg);cursor:pointer}
 .mic[aria-pressed="true"]{background:var(--p3);color:var(--surface)}
 .mic:disabled{opacity:.45;cursor:default}
-.seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:18px;overflow:hidden}
 .seg button{border:0;background:transparent;padding:8px 12px;font-weight:600;font-size:14px;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .vstat{flex:1 1 100%;margin:0;font-size:13px;color:var(--muted);min-height:1.35em;overflow-wrap:anywhere}
@@ -115,7 +115,8 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
   <div class="seg" role="group" aria-label="Mot qui démarre le chrono">
     <button type="button" data-word="start">start</button>
     <button type="button" data-word="top">top</button>
-    <button type="button" data-word="both">les deux</button>
+    <button type="button" data-word="parti">c'est parti</button>
+    <button type="button" data-word="both">tous</button>
   </div>
   <p class="vstat" id="vstat">Vérification du micro…</p>
 </section>
@@ -206,7 +207,7 @@ function load(extra){
       }
     });
     if(s.sel>=0&&s.sel<4)state.sel=s.sel|0;
-    if(["start","top","both"].indexOf(s.word)>=0)state.word=s.word;
+    if(["start","top","parti","both"].indexOf(s.word)>=0)state.word=s.word;
   }
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
@@ -388,12 +389,12 @@ $("tReset").addEventListener("click",stop);
 
 function askWake(){
   try{if(navigator.wakeLock&&!wake)navigator.wakeLock.request("screen").then(function(w){
-    wake=w;w.addEventListener("release",function(){wake=null});if(!run||run.paused)dropWake();
+    wake=w;w.addEventListener("release",function(){wake=null});if(!voiceOn&&(!run||run.paused))dropWake();
   }).catch(function(){})}catch(e){}
 }
-function dropWake(){try{if(wake){wake.release();wake=null}}catch(e){}}
+function dropWake(){if(voiceOn)return;try{if(wake){wake.release();wake=null}}catch(e){}}
 document.addEventListener("visibilitychange",function(){
-  if(document.visibilityState==="visible"&&run&&!run.paused){askWake();if(ctx&&ctx.state==="suspended"){try{ctx.resume()}catch(e){}}}
+  if(document.visibilityState==="visible"&&(voiceOn||(run&&!run.paused))){askWake();if(ctx&&ctx.state==="suspended"){try{ctx.resume()}catch(e){}}}
 });
 
 /* ---------- réglage ---------- */
@@ -460,44 +461,60 @@ $("form").addEventListener("submit",function(ev){
 });
 
 /* ---------- voix ---------- */
-var mic=$("mic"),vstat=$("vstat"),voice=null,voiceOn=false,consumed=false;
-var RE={start:/\b(start|starts|starte|startes|star|stars)\b/,top:/\b(top|tops|tope|topes|taupe|taupes)\b/,
-        pause:/\b(pause|pauses|pose|poses)\b/};
-function clean(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
-function heardGo(t){
-  if(state.word==="start")return RE.start.test(t);
-  if(state.word==="top")return RE.top.test(t);
-  return RE.start.test(t)||RE.top.test(t);
+var mic=$("mic"),vstat=$("vstat"),voice=null,voiceOn=false;
+var WORDS={start:"start|starts|starte|startes|starter|star|stars",top:"top|tops|tope|topes|taupe|taupes|hop",
+           parti:"c ?est parti|parti|partie|partis|partez"},PAUSE="pause|pauses|pose|poses";
+var PAUSE_RE=new RegExp("^("+PAUSE+")$"),seen={key:null,count:0},lastFire=0;
+function clean(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ")}
+function cmdRe(){
+  var w=state.word,parts=[];
+  ["start","top","parti"].forEach(function(k){if(w===k||w==="both")parts.push(WORDS[k])});
+  parts.push(PAUSE);
+  return new RegExp("\\b("+parts.join("|")+")\\b","g");
 }
-function wordsLabel(){return state.word==="both"?"« start » ou « top »":"« "+state.word+" »"}
+/* Compte les mots de commande d'une phrase et retient le dernier. */
+function scan(text){
+  var t=clean(text),re=cmdRe(),m,n=0,last=null;
+  while((m=re.exec(t))){n++;last=PAUSE_RE.test(m[1])?"pause":"go"}
+  return {n:n,last:last};
+}
+function wordsLabel(){
+  if(state.word==="both")return "« start », « top » ou « c'est parti »";
+  return state.word==="parti"?"« c'est parti »":"« "+state.word+" »";
+}
+function selName(){return state.pads[state.sel].name||"le bouton "+(state.sel+1)}
 function listenText(){
-  return "J'écoute. Dis "+wordsLabel()+" pour lancer "+(state.pads[state.sel].name||"le bouton "+(state.sel+1))+", « pause » pour suspendre.";
+  return "J'écoute. Dis "+wordsLabel()+" pour lancer "+selName()+", « pause » pour suspendre.";
 }
-function onSpeech(text,final){
+function fire(cmd){
+  var now=Date.now();
+  if(now-lastFire<1000)return;
+  lastFire=now;
+  if(cmd==="pause"){
+    if(run&&!run.paused){pause();vstat.textContent="Entendu, en pause. Dis "+wordsLabel()+" pour reprendre."}
+  }else if(run&&run.paused&&run.i===state.sel){resume();vstat.textContent="Entendu, ça reprend."}
+  else{start(state.sel);vstat.textContent="Entendu, "+selName()+" est lancé."}
+}
+/* texts : les lectures possibles de la même phrase ; key : identifiant de la phrase en cours. */
+function onSpeech(texts,final,key){
   if(!voiceOn)return;
-  var t=clean(text);
-  if(!consumed){
-    if(RE.pause.test(t)){
-      consumed=true;
-      if(run&&!run.paused){pause();vstat.textContent="Entendu, en pause. Dis "+wordsLabel()+" pour reprendre."}
-    }else if(heardGo(t)){
-      consumed=true;
-      if(!run){start(state.sel);vstat.textContent="Entendu, c'est parti."}
-      else if(run.paused){resume();vstat.textContent="Entendu, ça reprend."}
-    }else if(text){vstat.textContent="Entendu : "+String(text).slice(-60)}
-  }
-  if(final)consumed=false;
+  if(key!==seen.key)seen={key:key,count:0};
+  var best={n:0,last:null};
+  texts.forEach(function(t){var r=scan(t);if(r.n>best.n)best=r});
+  if(best.n>seen.count){seen.count=best.n;fire(best.last)}
+  else if(best.n===0&&texts[0])vstat.textContent="Entendu : "+String(texts[0]).slice(-60);
+  if(final&&key==="d")seen.count=0;
 }
 function setMic(on){
   voiceOn=on;mic.setAttribute("aria-pressed",on?"true":"false");
   mic.textContent=on?"Couper la voix":"Activer la voix";
 }
-function voiceOff(msg){setMic(false);vstat.textContent=msg}
+function voiceOff(msg){setMic(false);vstat.textContent=msg;if(!run||run.paused)dropWake()}
 
 /* Écoute fournie par Claude quand la page est ouverte dans Claude. */
 function dictAdapter(d){
-  d.onPartial(function(r){onSpeech(r&&r.text,false)});
-  d.onFinal(function(r){onSpeech(r&&r.text,true)});
+  d.onPartial(function(r){onSpeech([r&&r.text],false,"d")});
+  d.onFinal(function(r){onSpeech([r&&r.text],true,"d")});
   d.onState(function(s){
     if(!s||s.state!=="idle"||!voiceOn)return;
     if(s.reason==="viewer_stopped"){voiceOff("Voix coupée.");return}
@@ -514,17 +531,20 @@ function dictAdapter(d){
 function nativeAdapter(){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR)return null;
-  var rec=null,want=false;
+  var rec=null,want=false,sess=0;
   function open(){
-    rec=new SR();rec.lang="fr-FR";rec.continuous=true;rec.interimResults=true;
+    sess++;rec=new SR();rec.lang="fr-FR";rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=4;
     rec.onresult=function(ev){
-      for(var i=ev.resultIndex;i<ev.results.length;i++)onSpeech(ev.results[i][0].transcript,ev.results[i].isFinal);
+      for(var i=ev.resultIndex;i<ev.results.length;i++){
+        var r=ev.results[i],alts=[];
+        for(var a=0;a<r.length;a++)alts.push(r[a].transcript);
+        onSpeech(alts,r.isFinal,sess+":"+i);
+      }
     };
     rec.onerror=function(ev){
       if(ev.error==="not-allowed"||ev.error==="service-not-allowed"){want=false;voiceOff("Micro refusé. Autorise le micro pour ce site, puis réessaie.")}
     };
     rec.onend=function(){
-      consumed=false;
       if(want)setTimeout(function(){if(want){try{open()}catch(e){want=false;voiceOff("L'écoute s'est arrêtée. Touche le bouton pour la relancer.")}}},250);
     };
     rec.start();
@@ -539,7 +559,7 @@ mic.addEventListener("click",function(){
   if(voiceOn){voiceOff("Voix coupée.");voice.stop();return}
   var pr=voice.start();
   ensureCtx();
-  setMic(true);consumed=false;vstat.textContent=listenText();
+  setMic(true);seen={key:null,count:0};askWake();vstat.textContent=listenText();
   pr.catch(function(err){
     var m=String(err&&(err.reason||err.code||err.message)||err);
     voiceOff(/not_granted/.test(m)?"Micro refusé. La voix reste coupée.":"Le micro n'a pas démarré. Touche le bouton pour réessayer.");
