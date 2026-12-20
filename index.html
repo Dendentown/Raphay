@@ -57,7 +57,13 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 </div>
 
 <style>
-.grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:12px}
+.grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:calc(50% - 6px);gap:12px;
+  overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y proximity;scrollbar-width:none}
+.grid::-webkit-scrollbar{display:none}
+.pad,.addpad{scroll-snap-align:start}
+.addpad{border:2px dashed var(--line);border-radius:18px;background:transparent;color:var(--muted);cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-weight:600;font-size:15px}
+.addpad b{font-family:var(--display);font-size:56px;line-height:1;font-weight:600}
 .pad{position:relative;min-width:0;min-height:0}
 .pad-main{position:absolute;inset:0;width:100%;height:100%;border:1px solid var(--line);border-radius:18px;
   background:var(--surface);overflow:hidden;cursor:pointer;padding:14px 12px 12px;text-align:left;
@@ -88,7 +94,7 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 .slot:has(.transport[hidden]){display:none}
 .hint{margin:0;font-size:13px;color:var(--muted)}
 .transport{display:flex;gap:8px;width:100%}
-.transport button{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:999px;
+.transport button{flex:1 1 0;min-width:0;height:46px;line-height:1.15;border:1px solid var(--line);background:var(--surface);border-radius:999px;
   padding:10px 8px;font-weight:600;font-size:14.5px;cursor:pointer}
 .transport .main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 [hidden]{display:none!important}
@@ -102,16 +108,13 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 </div>
 
 <style>
-.voice{display:flex;align-items:stretch;gap:8px}
-.tog{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:10px 14px;font-weight:600;font-size:14.5px;cursor:pointer}
+.voice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mic,.tog{height:50px;line-height:1.15;text-align:center;overflow:hidden}
+.tog{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px;font-weight:600;font-size:14.5px;cursor:pointer}
 .tog:disabled{opacity:.45;cursor:default}
-.mic{flex:1;min-width:0;border:0;border-radius:999px;padding:10px 12px;font-weight:600;font-size:14.5px;background:var(--ink);color:var(--bg);cursor:pointer}
+.mic{min-width:0;border:0;border-radius:999px;padding:4px 10px;font-weight:600;font-size:14.5px;background:var(--ink);color:var(--bg);cursor:pointer}
 .mic[aria-pressed="true"]{background:var(--p3);color:var(--surface)}
 .mic:disabled{opacity:.45;cursor:default}
-.seg{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:18px;overflow:hidden}
-.seg button{border:0;background:transparent;padding:8px 12px;font-weight:600;font-size:14px;cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
-.vstat{margin:12px 0;font-size:13px;color:var(--muted);min-height:1.35em;overflow-wrap:anywhere}
 </style>
 <section class="voice" aria-label="Commandes">
   <button class="mic" id="mic" type="button" aria-pressed="false" disabled>Activer la voix</button>
@@ -119,17 +122,93 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
   <button class="tog" id="vset" type="button">Réglages</button>
 </section>
 
+<style>
+dialog{border:0;padding:0;background:var(--surface);color:var(--ink);
+  width:100%;max-width:520px;max-height:92%;margin:auto auto 0;border-radius:22px 22px 0 0;overflow:hidden;
+  box-shadow:0 -10px 40px rgba(8,12,18,.25)}
+dialog[open]{display:flex;flex-direction:column;animation:sheetUp .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+dialog::backdrop{background:rgba(8,12,18,.5)}
+dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
+.sh-head{display:flex;align-items:center;gap:12px;padding:10px 16px 12px;border-bottom:1px solid var(--line);position:relative}
+.sh-head::before{content:"";position:absolute;top:6px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line)}
+.sh-head h2{flex:1;margin:10px 0 0;font-family:var(--display);font-weight:700;font-size:24px;text-transform:uppercase;letter-spacing:.02em;
+  display:flex;align-items:center;gap:10px;min-width:0}
+.sh-head h2::before{content:"";flex:none;width:12px;height:12px;border-radius:4px;background:var(--pc,var(--ink))}
+.sh-x{margin-top:10px;width:36px;height:36px;border-radius:50%;border:0;background:var(--bg);font-size:18px;line-height:1;cursor:pointer;flex:none}
+.sh-body{flex:1;min-height:0;overflow-y:auto;padding:14px 16px 6px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--bg);border-radius:16px;padding:12px}
+.lbl{display:block;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin:0 0 8px}
+.inp{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:17px;font-weight:500}
+.inp:focus{outline:2px solid var(--pc,var(--ink));outline-offset:0;border-color:transparent}
+.steps{display:flex;flex-direction:column;gap:8px}
+.step{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px}
+.step .num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--pc,var(--ink));color:var(--surface);
+  display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:15px}
+.dur{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
+.dur input,.times input{width:100%;min-width:0;border:0;background:var(--bg);border-radius:10px;padding:9px 4px;text-align:center;
+  font-family:var(--display);font-weight:700;font-size:24px;font-variant-numeric:tabular-nums;color:var(--ink);-moz-appearance:textfield}
+.dur input::-webkit-inner-spin-button,.times input::-webkit-inner-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.dur span{font-family:var(--display);font-weight:700;font-size:22px;color:var(--muted)}
+.dur small,.times small{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase}
+.unit{display:flex;flex-direction:column;align-items:center;gap:2px;flex:1;min-width:0}
+.times{display:flex;align-items:center;gap:4px;flex:0 0 62px}
+.times b{font-size:15px;color:var(--muted)}
+.step .rm{flex:none;width:32px;height:32px;border-radius:50%;border:0;background:transparent;color:var(--muted);font-size:16px;cursor:pointer}
+.more{margin-top:8px;width:100%;border:1px dashed var(--line);background:transparent;border-radius:12px;padding:11px;font-weight:600;color:var(--muted);cursor:pointer}
+.line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.line+.line{border-top:1px solid var(--line)}
+.line>span{font-weight:500}
+.stepper{display:flex;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.stepper button{width:40px;height:38px;border:0;background:transparent;font-size:20px;font-weight:500;cursor:pointer}
+.stepper button:disabled{opacity:.35;cursor:default}
+.stepper input{width:52px;border:0;background:transparent;text-align:center;font-family:var(--display);font-weight:700;font-size:22px;
+  font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.stepper input:disabled{color:var(--muted)}
+.switch{appearance:none;-webkit-appearance:none;flex:none;width:48px;height:28px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;margin:0}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--surface);
+  box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .18s}
+.switch:checked{background:var(--pc,var(--ink))}
+.switch:checked::after{transform:translateX(20px)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px;margin:2px 0 4px}
+.modes label{border-radius:9px;padding:9px;text-align:center;font-weight:600;font-size:15px;cursor:pointer;color:var(--muted)}
+.modes input{position:absolute;opacity:0}
+.modes label:has(input:checked){background:var(--pc,var(--ink));color:var(--surface)}
+.modes label:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
+.err{color:var(--p3);font-size:13.5px;margin:0;font-weight:500}
+.err:empty{display:none}
+.sh-foot{display:flex;align-items:center;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.sh-foot .del{border:0;background:transparent;color:var(--p3);font-weight:600;padding:12px 6px;cursor:pointer}
+.sh-foot .del.sure{background:var(--p3);color:var(--surface);border-radius:999px;padding:12px 16px}
+.sh-foot .ok{margin-left:auto;flex:0 1 220px;border:0;border-radius:999px;padding:14px 18px;font-weight:600;font-size:16px;
+  background:var(--pc,var(--ink));color:var(--surface);cursor:pointer}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{border:0;border-radius:9px;background:transparent;padding:10px;font-weight:600;font-size:15px;color:var(--muted);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.vstat{margin:0;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.err{color:var(--p3);font-size:13px;margin:0 0 8px;min-height:1.2em}
+</style>
+
 <dialog id="vsheet" aria-labelledby="vTitle">
-  <h2 id="vTitle">Réglages de la voix</h2>
-  <h3>Mot qui lance le chrono</h3>
-  <div class="seg" role="group" aria-label="Mot qui lance le chrono">
-    <button type="button" data-word="start">start</button>
-    <button type="button" data-word="go">go</button>
-    <button type="button" data-word="parti">c'est parti</button>
-    <button type="button" data-word="both">tous</button>
+  <div class="sh-head">
+    <h2 id="vTitle">Voix</h2>
+    <button type="button" class="sh-x" id="vClose" aria-label="Fermer">✕</button>
   </div>
-  <p class="vstat" id="vstat">Vérification du micro…</p>
-  <div class="acts"><button type="button" class="ok" id="vClose">Fermer</button></div>
+  <div class="sh-body" style="padding-bottom:calc(18px + env(safe-area-inset-bottom))">
+    <div class="card">
+      <span class="lbl">Mot qui lance le chrono</span>
+      <div class="seg" role="group" aria-label="Mot qui lance le chrono">
+        <button type="button" data-word="go">go</button>
+        <button type="button" data-word="start">start</button>
+        <button type="button" data-word="parti">c'est parti</button>
+        <button type="button" data-word="both">les trois</button>
+      </div>
+    </div>
+    <div class="card">
+      <span class="lbl">Micro</span>
+      <p class="vstat" id="vstat">Vérification du micro…</p>
+    </div>
+  </div>
 </dialog>
 
 <style>
@@ -150,7 +229,7 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 .s-sub{font-size:17px;font-weight:500;color:var(--muted);text-align:center}
 .s-hint{margin:0;text-align:center;font-size:14px;color:var(--muted)}
 .s-ctl{display:flex;gap:10px}
-.s-ctl button{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:14px 10px;font-weight:600;cursor:pointer}
+.s-ctl button{flex:1 1 0;min-width:0;height:52px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:14px 10px;font-weight:600;cursor:pointer}
 </style>
 <div class="session" id="session" hidden>
   <div>
@@ -170,29 +249,45 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 
 <dialog id="sheet" aria-labelledby="sheetTitle">
   <form id="form">
-    <h2 id="sheetTitle">Régler le bouton</h2>
-    <div class="row">
-      <label class="fld">Nom<input type="text" id="fName" maxlength="24" autocomplete="off"></label>
+    <div class="sh-head">
+      <h2 id="sheetTitle">Bouton</h2>
+      <button type="button" class="sh-x" id="fCancel" aria-label="Fermer sans enregistrer">✕</button>
     </div>
-    <h3>Chronos à la suite</h3>
-    <div class="steps" id="steps"></div>
-    <button type="button" class="add" id="fAdd">Ajouter un chrono</button>
-    <h3>Répéter tout le programme</h3>
-    <div class="row">
-      <label class="fld">Nombre de tours<input type="number" id="fLoops" min="1" max="999" inputmode="numeric"></label>
-      <label class="check"><input type="checkbox" id="fInf">Sans fin</label>
-    </div>
-    <div id="repOpts">
-      <h3>Passage à la répétition suivante</h3>
-      <div class="modes">
-        <label><input type="radio" name="adv" id="fAuto">Automatique</label>
-        <label><input type="radio" name="adv" id="fManual">Manuel</label>
+    <div class="sh-body">
+      <div class="card">
+        <label class="lbl" for="fName">Nom</label>
+        <input class="inp" type="text" id="fName" maxlength="24" autocomplete="off">
       </div>
-      <label class="check"><input type="checkbox" id="fSay">Dire à voix haute la répétition en cours</label>
+      <div class="card">
+        <span class="lbl">Chronos</span>
+        <div class="steps" id="steps"></div>
+        <button type="button" class="more" id="fAdd">+ Ajouter un chrono</button>
+      </div>
+      <div class="card">
+        <span class="lbl">Répétitions</span>
+        <div class="line">
+          <span id="loopsLbl">Nombre de tours</span>
+          <div class="stepper">
+            <button type="button" id="fLess" aria-label="Un tour de moins">−</button>
+            <input type="number" id="fLoops" min="1" max="999" inputmode="numeric" aria-labelledby="loopsLbl">
+            <button type="button" id="fMore" aria-label="Un tour de plus">+</button>
+          </div>
+        </div>
+        <label class="line"><span>Sans fin</span><input type="checkbox" class="switch" id="fInf"></label>
+        <div id="repOpts">
+          <div class="line" style="border-top:1px solid var(--line)">
+            <div class="modes" role="radiogroup" aria-label="Passage à la répétition suivante" style="flex:1">
+              <label><input type="radio" name="adv" id="fAuto">Automatique</label>
+              <label><input type="radio" name="adv" id="fManual">Manuel</label>
+            </div>
+          </div>
+          <label class="line"><span>Annoncer la répétition</span><input type="checkbox" class="switch" id="fSay"></label>
+        </div>
+      </div>
+      <p class="err" id="fErr" role="alert"></p>
     </div>
-    <p class="err" id="fErr" role="alert"></p>
-    <div class="acts">
-      <button type="button" id="fCancel">Annuler</button>
+    <div class="sh-foot">
+      <button type="button" id="fDel" class="del">Supprimer</button>
       <button type="submit" class="ok">Enregistrer</button>
     </div>
   </form>
@@ -201,8 +296,8 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 <script>
 (function(){
 "use strict";
-var VERSION=13;   /* à augmenter à chaque mise à jour, affiché en haut */
-var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12;
+var VERSION=14;   /* à augmenter à chaque mise à jour, affiché en haut */
+var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
     {name:"Court",steps:[{sec:30,reps:1}],loops:1,inf:false,say:false},
@@ -222,8 +317,11 @@ function load(extra){
   try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
   if(extra&&extra.pads)s=extra;
   state=JSON.parse(JSON.stringify(DEFAULTS));
-  if(s&&Array.isArray(s.pads)&&s.pads.length===4){
-    s.pads.forEach(function(p,i){
+  if(s&&Array.isArray(s.pads)&&s.pads.length>=1){
+    var src=s.pads.slice(0,MAXPADS);
+    while(state.pads.length<src.length)state.pads.push(newPad(state.pads.length));
+    state.pads.length=src.length;
+    src.forEach(function(p,i){
       if(!p||typeof p!=="object")return;
       var d=state.pads[i];
       if(typeof p.name==="string")d.name=p.name.slice(0,24);
@@ -242,10 +340,11 @@ function load(extra){
         d.inf=rep&&!!p.inf;
       }
     });
-    if(s.sel>=0&&s.sel<4)state.sel=s.sel|0;
+    if(s.sel>=0&&s.sel<state.pads.length)state.sel=s.sel|0;
     if(["start","go","parti","both"].indexOf(s.word)>=0)state.word=s.word;
   }
 }
+function newPad(i){return {name:"Bouton "+(i+1),steps:[{sec:60,reps:1}],loops:1,inf:false,say:false,manual:false}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 
 function fmt(sec){
@@ -267,10 +366,12 @@ function summary(p,pl){
 }
 
 /* ---------- pavés ---------- */
+function padColor(i){return "var(--p"+(i%4+1)+")"}
 function build(){
   var grid=$("grid");
+  grid.textContent="";els=[];
   state.pads.forEach(function(_,i){
-    var pad=document.createElement("div");pad.className="pad";pad.style.setProperty("--pc","var(--p"+(i+1)+")");
+    var pad=document.createElement("div");pad.className="pad";pad.style.setProperty("--pc",padColor(i));
     var main=document.createElement("button");main.type="button";main.className="pad-main";
     var top=document.createElement("div");
     var name=document.createElement("div");name.className="name";
@@ -305,6 +406,13 @@ function build(){
     });
     edit.addEventListener("click",function(){openSheet(i)});
   });
+  if(state.pads.length<MAXPADS){
+    var add=document.createElement("button");add.type="button";add.className="addpad";
+    var plus=document.createElement("b");plus.textContent="+";
+    add.appendChild(plus);add.appendChild(document.createTextNode("Ajouter un bouton"));
+    add.addEventListener("click",addPad);
+    grid.appendChild(add);
+  }
 }
 function paint(){
   state.pads.forEach(function(p,i){
@@ -324,6 +432,22 @@ function paint(){
   if(run)$("tPause").textContent=run.paused?(run.waiting?"Suivante":"Reprendre"):"Pause";
 }
 function select(i){state.sel=i;save();paint();if(voiceOn)vstat.textContent=listenText()}
+
+function addPad(){
+  if(state.pads.length>=MAXPADS)return;
+  var i=state.pads.length;
+  state.pads.push(newPad(i));save();build();paint();
+  try{els[i].pad.scrollIntoView({behavior:"smooth",block:"nearest"})}catch(e){}
+  openSheet(i);
+}
+function removePad(i){
+  if(state.pads.length<=1)return;
+  if(run&&run.i===i)stop();
+  else if(run&&run.i>i)run.i--;
+  state.pads.splice(i,1);
+  if(state.sel>=i&&state.sel>0)state.sel--;
+  armed=-1;save();build();paint();
+}
 
 /* ---------- son ---------- */
 function ensureCtx(){
@@ -417,7 +541,7 @@ function halt(){
 /* Page de séance : le bouton lancé s'agrandit en plein écran. Répété : un appui passe à la répétition suivante. */
 function openSession(){
   var S=$("session"),pl=run.plan,chips=$("sChips");
-  S.style.setProperty("--pc","var(--p"+(run.i+1)+")");
+  S.style.setProperty("--pc",padColor(run.i));
   $("sName").textContent=state.pads[run.i].name||("Bouton "+(run.i+1));
   chips.textContent="";
   if(pl.loops!==1&&isFinite(pl.loops)&&pl.loops<=40)for(var k=1;k<=pl.loops;k++){
@@ -551,19 +675,24 @@ document.addEventListener("visibilitychange",function(){
 
 /* ---------- réglage ---------- */
 var sheet=$("sheet"),editing=-1,rowSeq=0;
-function field(label,id,min,max,val){
-  var l=document.createElement("label");l.className="fld";l.appendChild(document.createTextNode(label));
-  var inp=document.createElement("input");inp.type="number";inp.id=id;inp.min=min;inp.max=max;inp.inputMode="numeric";inp.value=val;
-  l.appendChild(inp);return l;
+function numIn(id,min,max,val,label){
+  var inp=document.createElement("input");inp.type="number";inp.id=id;inp.min=min;inp.max=max;inp.inputMode="numeric";
+  inp.value=val;inp.setAttribute("aria-label",label);return inp;
 }
+function unit(inp,txt){var u=document.createElement("label");u.className="unit";var s=document.createElement("small");s.textContent=txt;u.appendChild(inp);u.appendChild(s);return u}
 function addRow(st){
   var k=rowSeq++,row=document.createElement("div");row.className="step";
-  var num=document.createElement("span");num.className="num";
-  row.appendChild(num);
-  row.appendChild(field("Min","st"+k+"m",0,180,Math.floor(st.sec/60)));
-  row.appendChild(field("Sec","st"+k+"s",0,59,st.sec%60));
-  row.appendChild(field("Fois","st"+k+"r",1,99,st.reps));
-  var rm=document.createElement("button");rm.type="button";rm.className="rm";rm.textContent="Retirer";
+  var num=document.createElement("span");num.className="num";row.appendChild(num);
+  var dur=document.createElement("div");dur.className="dur";
+  var m=numIn("st"+k+"m",0,180,Math.floor(st.sec/60),"Minutes"),s=numIn("st"+k+"s",0,59,("0"+st.sec%60).slice(-2),"Secondes");
+  var colon=document.createElement("span");colon.textContent=":";
+  dur.appendChild(unit(m,"min"));dur.appendChild(colon);dur.appendChild(unit(s,"sec"));
+  row.appendChild(dur);
+  var t=document.createElement("div");t.className="times";
+  var x=document.createElement("b");x.textContent="×";t.appendChild(x);
+  t.appendChild(unit(numIn("st"+k+"r",1,99,st.reps,"Nombre de fois"),"fois"));
+  row.appendChild(t);
+  var rm=document.createElement("button");rm.type="button";rm.className="rm";rm.textContent="✕";
   rm.addEventListener("click",function(){row.remove();renum()});
   row.appendChild(rm);
   $("steps").appendChild(row);renum();
@@ -579,21 +708,35 @@ function renum(){
 }
 function openSheet(i){
   editing=i;var p=state.pads[i];
-  $("sheetTitle").textContent="Régler le bouton "+(i+1);
+  var del=$("fDel");del.hidden=state.pads.length<=1;del.classList.remove("sure");del.textContent="Supprimer";
+  sheet.style.setProperty("--pc",padColor(i));
+  $("sheetTitle").textContent=p.name||("Bouton "+(i+1));
   $("fName").value=p.name;
   $("steps").textContent="";
   p.steps.forEach(addRow);
-  $("fLoops").value=p.loops;$("fInf").checked=p.inf;$("fLoops").disabled=p.inf;$("fSay").checked=!!p.say;
+  $("fLoops").value=p.loops;$("fInf").checked=p.inf;$("fSay").checked=!!p.say;
   $("fManual").checked=!!p.manual;$("fAuto").checked=!p.manual;syncRep();
   $("fErr").textContent="";
   if(sheet.showModal)sheet.showModal();else sheet.setAttribute("open","");
 }
 function closeSheet(){if(sheet.close)sheet.close();else sheet.removeAttribute("open")}
-function syncRep(){$("repOpts").hidden=!($("fInf").checked||(parseInt($("fLoops").value,10)||0)>1)}
-$("fInf").addEventListener("change",function(){$("fLoops").disabled=$("fInf").checked;syncRep()});
+function syncRep(){
+  var inf=$("fInf").checked,n=parseInt($("fLoops").value,10)||0;
+  $("fLoops").disabled=inf;$("fLess").disabled=inf||n<=1;$("fMore").disabled=inf||n>=999;
+  $("repOpts").hidden=!(inf||n>1);
+}
+function bump(d){var n=(parseInt($("fLoops").value,10)||1)+d;$("fLoops").value=Math.max(1,Math.min(999,n));syncRep()}
+$("fLess").addEventListener("click",function(){bump(-1)});
+$("fMore").addEventListener("click",function(){bump(1)});
+$("fInf").addEventListener("change",syncRep);
 $("fLoops").addEventListener("input",syncRep);
 $("fAdd").addEventListener("click",function(){addRow({sec:30,reps:1})});
 $("fCancel").addEventListener("click",closeSheet);
+$("fDel").addEventListener("click",function(){
+  var d=$("fDel");
+  if(!d.classList.contains("sure")){d.classList.add("sure");d.textContent="Confirmer";return}
+  closeSheet();removePad(editing);
+});
 $("form").addEventListener("submit",function(ev){
   ev.preventDefault();
   var err=$("fErr"),steps=[],rows=$("steps").children,count=0;
