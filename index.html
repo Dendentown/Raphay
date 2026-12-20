@@ -308,7 +308,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=26;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=27;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -376,8 +376,6 @@ function summary(p,pl){
   var t=pl.n+(pl.n>1?" chronos":" chrono");
   if(p.inf)t+=" · sans fin";else if(p.loops>1)t+=" × "+p.loops;
   if((p.inf||p.loops>1)&&p.manual)t+=" · manuel";
-  var k=p.steps.filter(function(s){return s.manual}).length;
-  if(k)t+=k===p.steps.length?" · chronos manuels":" · "+k+(k>1?" chronos manuels":" chrono manuel");
   return t;
 }
 
