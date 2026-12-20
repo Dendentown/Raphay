@@ -311,7 +311,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=29;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=30;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -516,14 +516,12 @@ function scheduleSeg(g){
   var pl=run.plan,dur=pl.segs[g%pl.n],end=segStart(g)+dur;
   /* un, deux, puis le son final sur le troisième temps */
   for(var j=2;j>=1;j--)if(j<dur)tone(end-j,523,0.18,0.5);
-  if(g===pl.loops*pl.n-1){
-    /* fin du programme : accord descendant, grave et posé */
-    tone(end,523,0.6,0.5);tone(end+0.18,392,0.7,0.5);tone(end+0.36,262,1.4,0.7);tone(end+0.36,523,0.9,0.06);
-  }else{
-    /* top départ : deux notes montantes, la seconde tenue comme une cloche */
-    tone(end,523,0.22,0.55);tone(end,1046,0.15,0.05);
-    tone(end+0.14,784,1.1,0.7);tone(end+0.14,1568,0.5,0.06);
+  /* son de fin : la note grave d'avant, répétée trois fois pour alerter, la dernière tenue */
+  for(var k=0;k<3;k++){
+    var tk=end+k*0.42;
+    tone(tk,349,k<2?0.38:0.95,0.8);tone(tk,698,0.22,0.08);
   }
+  if(g===pl.loops*pl.n-1)tone(end+1.35,262,1.2,0.75);   /* fin du programme : une note encore plus grave */
 }
 function schedule(){
   var pl=run.plan,total=pl.loops*pl.n,now=ctx.currentTime;
