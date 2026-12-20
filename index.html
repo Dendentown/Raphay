@@ -81,6 +81,12 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 .pad.run .time{color:var(--ink)}
 .pad.paused .time{color:var(--muted)}
 .sub{font-size:13.5px;color:var(--muted);font-weight:500}
+.foot{display:flex;align-items:center;gap:8px;min-height:30px}
+.loops{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px 0 8px;border-radius:999px;
+  background:var(--pc);color:var(--surface);font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:.02em}
+.loops svg{width:15px;height:15px;flex:none}
+.loops.man{background:transparent;color:var(--pc);box-shadow:inset 0 0 0 2px var(--pc)}
+.loops:empty{display:none}
 .mid{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:hidden}
 .mini{display:flex;flex-direction:column;gap:1px;font-family:var(--display);font-weight:600;font-variant-numeric:tabular-nums;
   font-size:clamp(17px,4.8vw,26px);line-height:1.05;color:var(--muted)}
@@ -111,7 +117,7 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 </div>
 
 <style>
-.voice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.voice{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px}
 .mic,.tog{height:50px;line-height:1.15;text-align:center;overflow:hidden}
 .tog{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 10px;font-weight:600;font-size:14.5px;cursor:pointer}
 .tog:disabled{opacity:.45;cursor:default}
@@ -121,7 +127,6 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 </style>
 <section class="voice" aria-label="Commandes">
   <button class="mic" id="mic" type="button" aria-pressed="false" disabled>Activer la voix</button>
-  <button class="tog" id="adv" type="button" disabled>Automatique</button>
   <button class="tog" id="vset" type="button">Réglages</button>
 </section>
 
@@ -326,7 +331,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=36;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=37;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -415,10 +420,13 @@ function build(){
     var mid=document.createElement("div");mid.className="mid";
     var mini=document.createElement("div");mini.className="mini";mini.setAttribute("aria-hidden","true");
     mid.appendChild(time);mid.appendChild(mini);
-    main.appendChild(top);main.appendChild(mid);main.appendChild(sub);
+    var foot=document.createElement("div");foot.className="foot";
+    var loops=document.createElement("span");loops.className="loops";
+    foot.appendChild(loops);foot.appendChild(sub);
+    main.appendChild(top);main.appendChild(mid);main.appendChild(foot);
     var edit=document.createElement("button");edit.type="button";edit.className="pad-edit";edit.textContent="Régler";
     pad.appendChild(main);pad.appendChild(edit);grid.appendChild(pad);
-    els[i]={pad:pad,main:main,name:name,rep:repEl,time:time,mini:mini,sub:sub,edit:edit};
+    els[i]={pad:pad,main:main,name:name,rep:repEl,time:time,mini:mini,loops:loops,sub:sub,edit:edit};
 
     var lpTimer=null,lp=false;
     function clear(){if(lpTimer){clearTimeout(lpTimer);lpTimer=null}}
@@ -471,11 +479,12 @@ function paint(){
           show.forEach(function(s){var sp=document.createElement("span");sp.textContent=fmt(s);e.mini.appendChild(sp)});
           if(rest.length>show.length){var more=document.createElement("span");more.textContent="+"+(rest.length-show.length);e.mini.appendChild(more)}
         }
-        e.sub.textContent=armed===i?"Prêt":summary(p,pl);
+        e.sub.textContent=armed===i?"Prêt":"";
+        paintLoops(e.loops,p);
       }
     }
   });
-  $("transport").hidden=!run;paintAdv();
+  $("transport").hidden=!run;
   if(run)$("tPause").textContent=run.paused?(run.waiting?"Suivante":"Reprendre"):"Pause";
 }
 function select(i){state.sel=i;save();paint();if(voiceOn)vstat.textContent=listenText()}
@@ -494,6 +503,17 @@ function removePad(i){
   state.pads.splice(i,1);
   if(state.sel>=i&&state.sel>0)state.sel--;
   armed=-1;save();build();paint();
+}
+
+/* Pastille « ↻ ×6 » : pleine en automatique, contour seul quand les répétitions sont en manuel. */
+var LOOP_SVG='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.5v3h-3"/></svg>';
+function paintLoops(el,p){
+  var rep=p.inf||p.loops>1;
+  el.classList.toggle("man",rep&&!!p.manual);
+  if(!rep){el.textContent="";el.removeAttribute("aria-label");return}
+  el.innerHTML=LOOP_SVG;
+  el.appendChild(document.createTextNode(p.inf?"∞":"×"+p.loops));
+  el.setAttribute("aria-label",(p.inf?"Répété sans fin":"Répété "+p.loops+" fois")+(p.manual?", manuel":""));
 }
 
 /* ---------- son ---------- */
@@ -963,20 +983,6 @@ $("form").addEventListener("submit",function(ev){
   save();paint();closeSheet();
 });
 
-/* ---------- manuel ou automatique, pour le bouton choisi ---------- */
-function paintAdv(){
-  var p=state.pads[state.sel],b=$("adv"),rep=p.inf||p.loops>1;
-  b.disabled=!rep;b.textContent=rep&&p.manual?"Manuel":"Automatique";
-}
-$("adv").addEventListener("click",function(){
-  var p=state.pads[state.sel];
-  p.manual=!p.manual;save();
-  if(run&&run.i===state.sel&&run.plan.loops!==1){
-    run.manual=p.manual;
-    if(!run.waiting){var w=where(run.paused?run.elapsed:Math.max(0,ctx.currentTime-run.t0));run.limit=limitFrom(w.pass*run.plan.n+w.s)}
-  }
-  paint();
-});
 var vsheet=$("vsheet");
 $("vset").addEventListener("click",function(){if(vsheet.showModal)vsheet.showModal();else vsheet.setAttribute("open","")});
 $("vClose").addEventListener("click",function(){if(vsheet.close)vsheet.close();else vsheet.removeAttribute("open")});
