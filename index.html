@@ -84,7 +84,8 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 <main class="grid" id="grid"></main>
 
 <style>
-.slot{min-height:44px;display:flex;align-items:center}
+.slot{display:flex;align-items:center}
+.slot:has(.transport[hidden]){display:none}
 .hint{margin:0;font-size:13px;color:var(--muted)}
 .transport{display:flex;gap:8px;width:100%}
 .transport button{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:999px;
@@ -93,7 +94,6 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 [hidden]{display:none!important}
 </style>
 <div class="slot">
-  <p class="hint" id="hint">Touche un bouton pour le lancer, retouche-le pour mettre en pause. Voix active : un appui choisit le bouton, la voix le lance.</p>
   <div class="transport" id="transport" hidden>
     <button type="button" class="main" id="tPause">Pause</button>
     <button type="button" id="tRestart">Recommencer</button>
@@ -102,55 +102,36 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 </div>
 
 <style>
-.voice{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 12px;
-  display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-.mic{border:0;border-radius:999px;padding:10px 16px;font-weight:600;background:var(--ink);color:var(--bg);cursor:pointer}
+.voice{display:flex;align-items:stretch;gap:8px}
+.tog{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:10px 14px;font-weight:600;font-size:14.5px;cursor:pointer}
+.tog:disabled{opacity:.45;cursor:default}
+.mic{flex:1;min-width:0;border:0;border-radius:999px;padding:10px 12px;font-weight:600;font-size:14.5px;background:var(--ink);color:var(--bg);cursor:pointer}
 .mic[aria-pressed="true"]{background:var(--p3);color:var(--surface)}
 .mic:disabled{opacity:.45;cursor:default}
 .seg{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:18px;overflow:hidden}
 .seg button{border:0;background:transparent;padding:8px 12px;font-weight:600;font-size:14px;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
-.vstat{flex:1 1 100%;margin:0;font-size:13px;color:var(--muted);min-height:1.35em;overflow-wrap:anywhere}
+.vstat{margin:12px 0;font-size:13px;color:var(--muted);min-height:1.35em;overflow-wrap:anywhere}
 </style>
-<section class="voice" aria-label="Commande vocale">
+<section class="voice" aria-label="Commandes">
   <button class="mic" id="mic" type="button" aria-pressed="false" disabled>Activer la voix</button>
-  <div class="seg" role="group" aria-label="Mot qui démarre le chrono">
+  <button class="tog" id="adv" type="button" disabled>Automatique</button>
+  <button class="tog" id="vset" type="button">Réglages</button>
+</section>
+
+<dialog id="vsheet" aria-labelledby="vTitle">
+  <h2 id="vTitle">Réglages de la voix</h2>
+  <h3>Mot qui lance le chrono</h3>
+  <div class="seg" role="group" aria-label="Mot qui lance le chrono">
     <button type="button" data-word="start">start</button>
     <button type="button" data-word="go">go</button>
     <button type="button" data-word="parti">c'est parti</button>
     <button type="button" data-word="both">tous</button>
   </div>
   <p class="vstat" id="vstat">Vérification du micro…</p>
-</section>
+  <div class="acts"><button type="button" class="ok" id="vClose">Fermer</button></div>
+</dialog>
 
-<style>
-dialog{border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);
-  padding:18px;width:min(420px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto}
-dialog::backdrop{background:rgba(8,12,18,.55)}
-dialog h2{font-family:var(--display);font-size:24px;text-transform:uppercase;margin:0 0 12px}
-dialog h3{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px;text-transform:uppercase;letter-spacing:.06em}
-.row{display:flex;gap:10px;align-items:end;margin-bottom:12px;flex-wrap:wrap}
-.fld{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--muted)}
-.fld input[type=text],.fld input[type=number]{width:100%;padding:10px 8px;border:1px solid var(--line);border-radius:10px;
-  background:var(--bg);font-size:18px;font-weight:500;color:var(--ink)}
-.steps{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
-.step{display:flex;gap:8px;align-items:end}
-.step .num{font-family:var(--display);font-weight:700;font-size:22px;width:20px;padding-bottom:9px;color:var(--muted)}
-.step .rm{border:1px solid var(--line);background:transparent;border-radius:10px;padding:10px 12px;font-weight:600;cursor:pointer}
-.add{border:1px dashed var(--line);background:transparent;border-radius:10px;padding:10px;width:100%;font-weight:600;cursor:pointer;margin-bottom:14px}
-.check{display:flex;align-items:center;gap:8px;font-weight:500;padding-bottom:10px}
-.check input{width:20px;height:20px}
-.modes{display:flex;gap:8px;margin-bottom:8px}
-.modes label{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center;font-weight:600;cursor:pointer}
-.modes input{position:absolute;opacity:0}
-.modes label:has(input:checked){background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.modes label:has(input:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
-.note{margin:0 0 10px;font-size:13px;color:var(--muted)}
-.acts{display:flex;gap:10px;justify-content:flex-end;margin-top:4px}
-.acts button{border-radius:999px;padding:10px 18px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:transparent}
-.acts .ok{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.err{color:var(--p3);font-size:13px;margin:0 0 8px;min-height:1.2em}
-</style>
 <style>
 .session{position:fixed;inset:0;z-index:3;background:var(--bg);display:flex;flex-direction:column;gap:14px;padding:16px;
   cursor:pointer;user-select:none;-webkit-user-select:none;overflow:hidden;touch-action:manipulation}
@@ -181,7 +162,6 @@ dialog h3{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px;text-
     <div class="s-time" id="sTime"></div>
     <div class="s-sub" id="sSub"></div>
   </div>
-  <p class="s-hint">Touche l'écran pour passer à la répétition suivante.</p>
   <div class="s-ctl" id="sCtl">
     <button type="button" id="sPause">Pause</button>
     <button type="button" id="sQuit">Arrêter</button>
@@ -208,7 +188,6 @@ dialog h3{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px;text-
         <label><input type="radio" name="adv" id="fAuto">Automatique</label>
         <label><input type="radio" name="adv" id="fManual">Manuel</label>
       </div>
-      <p class="note">En manuel, chaque répétition attend « go », « start », « c'est parti » ou un appui.</p>
       <label class="check"><input type="checkbox" id="fSay">Dire à voix haute la répétition en cours</label>
     </div>
     <p class="err" id="fErr" role="alert"></p>
@@ -222,7 +201,7 @@ dialog h3{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px;text-
 <script>
 (function(){
 "use strict";
-var VERSION=11;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=12;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12;
 var DEFAULTS={
   pads:[
@@ -335,7 +314,7 @@ function paint(){
       if(!e.pad.classList.contains("done")){var pl=plan(p);e.time.textContent=fmt(pl.pass);e.sub.textContent=summary(p,pl)}
     }
   });
-  $("transport").hidden=!run;$("hint").hidden=!!run;
+  $("transport").hidden=!run;paintAdv();
   if(run)$("tPause").textContent=run.paused?(run.waiting?"Suivante":"Reprendre"):"Pause";
 }
 function select(i){state.sel=i;save();paint();if(voiceOn)vstat.textContent=listenText()}
@@ -512,10 +491,9 @@ function tick(){
   e.pad.classList.toggle("last3",w.rem<=3&&!run.paused);
   e.rep.textContent=rep?"Répétition "+(w.pass+1)+(isFinite(pl.loops)?" sur "+pl.loops:""):"";
   var parts=[];
-  if(run.waiting)parts.push("Dis go ou touche pour lancer");
+  if(run.waiting)parts.push("En attente");
   else if(run.paused)parts.push("En pause");
   if(pl.n>1&&!run.waiting)parts.push("Chrono "+(w.s+1)+" sur "+pl.n);
-  if(!parts.length)parts.push("Touche pour mettre en pause");
   e.sub.textContent=parts.join(" · ");
   if(rep){
     var S=$("session");
@@ -523,7 +501,7 @@ function tick(){
     S.style.setProperty("--prog",(1-w.rem/w.dur).toFixed(3));
     $("sTime").textContent=fmt(Math.ceil(w.rem));
     $("sCount").textContent=e.rep.textContent;
-    $("sSub").textContent=run.waiting?"Touche l'écran ou dis go pour lancer":parts.join(" · ").replace("Touche pour mettre en pause","");
+    $("sSub").textContent=parts.join(" · ");
     $("sPause").textContent=run.paused?(run.waiting?"Lancer":"Reprendre"):"Pause";
     if(run.chipPass!==w.pass){
       run.chipPass=w.pass;
@@ -617,6 +595,24 @@ $("form").addEventListener("submit",function(ev){
   save();paint();closeSheet();
 });
 
+/* ---------- manuel ou automatique, pour le bouton choisi ---------- */
+function paintAdv(){
+  var p=state.pads[state.sel],b=$("adv"),rep=p.inf||p.loops>1;
+  b.disabled=!rep;b.textContent=rep&&p.manual?"Manuel":"Automatique";
+}
+$("adv").addEventListener("click",function(){
+  var p=state.pads[state.sel];
+  p.manual=!p.manual;save();
+  if(run&&run.i===state.sel&&run.plan.loops!==1){
+    run.manual=p.manual;
+    if(!run.paused)run.cur=where(Math.max(0,ctx.currentTime-run.t0)).pass;
+  }
+  paint();
+});
+var vsheet=$("vsheet");
+$("vset").addEventListener("click",function(){if(vsheet.showModal)vsheet.showModal();else vsheet.setAttribute("open","")});
+$("vClose").addEventListener("click",function(){if(vsheet.close)vsheet.close();else vsheet.removeAttribute("open")});
+
 /* ---------- voix ---------- */
 var mic=$("mic"),vstat=$("vstat"),voice=null,voiceOn=false;
 var WORDS={start:"start|starts|starte|startes|starter|star|stars",go:"go|gos|goh|gogo",
@@ -666,7 +662,7 @@ function onSpeech(texts,final,key){
 }
 function setMic(on){
   voiceOn=on;mic.setAttribute("aria-pressed",on?"true":"false");
-  mic.textContent=on?"Couper la voix":"Activer la voix";
+  mic.textContent=on?"Désactiver la voix":"Activer la voix";
 }
 function voiceOff(msg){setMic(false);vstat.textContent=msg;if(!run||run.paused)dropWake()}
 
