@@ -221,7 +221,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 .session.paused .s-time{color:var(--muted)}
 .s-sub{font-size:17px;font-weight:500;color:var(--muted);text-align:center}
 .s-hint{margin:0;text-align:center;font-size:14px;color:var(--muted)}
-.s-legend{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:0;padding:0;list-style:none}
+.s-legend{margin-bottom:6px!important;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:0;padding:0;list-style:none}
 .s-legend li{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;
   padding:10px 6px;font-size:12.5px;font-weight:500;color:var(--muted);text-align:center}
 .s-legend li[hidden]{display:none}
@@ -230,8 +230,6 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 .s-legend i.long::before{width:26px;border-radius:5px}
 .s-legend span{display:flex;flex-direction:column;gap:1px}
 .s-legend b{color:var(--ink);font-weight:600;font-size:14px}
-.s-ctl{display:flex;gap:10px}
-.s-ctl button{flex:1 1 0;min-width:0;height:52px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:14px 10px;font-weight:600;cursor:pointer}
 </style>
 <div class="session" id="session" hidden>
   <div>
@@ -248,10 +246,6 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
     <li><i class="two"></i><span>2 appuis<b>Pause</b></span></li>
     <li><i class="long"></i><span>Appui long<b>Arrêter</b></span></li>
   </ul>
-  <div class="s-ctl" id="sCtl">
-    <button type="button" id="sPause">Pause</button>
-    <button type="button" id="sQuit">Arrêter</button>
-  </div>
 </div>
 
 <dialog id="sheet" aria-labelledby="sheetTitle">
@@ -307,7 +301,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=22;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=23;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -675,7 +669,6 @@ function tick(){
     $("sTime").textContent=fmt(Math.ceil(w.rem));
     $("sCount").textContent=e.rep.textContent;
     $("sSub").textContent=parts.join(" · ");
-    $("sPause").textContent=run.paused?(run.waiting?"Lancer":"Reprendre"):"Pause";
     if(run.chipPass!==w.pass){
       run.chipPass=w.pass;
       var cs=$("sChips").children;
@@ -689,7 +682,7 @@ setInterval(tick,100);
    deux appuis rapides = pause ou reprise, appui long = arrêt. */
 (function(){
   var S=$("session"),lpT=null,lpDone=false,tapT=null;
-  function inCtl(t){return $("sCtl").contains(t)}
+  function inCtl(){return false}
   S.addEventListener("pointerdown",function(ev){
     if(inCtl(ev.target)||!run)return;
     lpDone=false;clearTimeout(lpT);
@@ -712,8 +705,6 @@ setInterval(tick,100);
     },280);
   });
 })();
-$("sPause").addEventListener("click",function(){if(run){if(run.paused)resume();else pause()}});
-$("sQuit").addEventListener("click",function(){stop()});
 $("tPause").addEventListener("click",function(){if(run){if(run.paused)resume();else pause()}});
 $("tRestart").addEventListener("click",function(){if(run)start(run.i)});
 $("tReset").addEventListener("click",stop);
