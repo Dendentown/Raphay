@@ -218,7 +218,10 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <style>
 .session{position:fixed;inset:0;z-index:3;background:var(--bg);display:flex;flex-direction:column;gap:14px;padding:16px;
   cursor:pointer;user-select:none;-webkit-user-select:none;overflow:hidden;touch-action:manipulation}
-.session::before{content:"";position:absolute;inset:0;background:var(--pc);opacity:.16;transform-origin:bottom;transform:scaleY(var(--prog,0))}
+.session::before{content:"";position:absolute;inset:0;background:var(--pc);opacity:.16;transform-origin:bottom;transform:scaleY(var(--prog,0));transition:transform .12s linear,opacity .3s}
+.session.waiting::before{opacity:.08}
+.session.waiting .s-time{color:var(--pc);animation:breathe 1.6s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.55}}
 .session>*{position:relative}
 .s-name{font-weight:600;font-size:17px}
 .s-count{font-family:var(--display);font-weight:700;font-size:36px;line-height:1.05;color:var(--pc)}
@@ -308,7 +311,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=28;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=29;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -662,7 +665,7 @@ function nextRep(skip){
   silence();
   if(target>=pl.loops){if(state.pads[run.i].say)announce(phrase("end"),300);finish();return}
   run.elapsed=target*pl.pass;run.limit=limitFrom(target*pl.n);run.paused=false;run.waiting=false;
-  run.t0=ctx.currentTime+0.05-run.elapsed;run.next=target*pl.n;
+  run.t0=ctx.currentTime+0.05-run.elapsed;run.floor=run.elapsed;run.next=target*pl.n;
   schedule();paint();tick();askWake();
 }
 function clearDone(){
@@ -695,7 +698,7 @@ function resume(){
   if(!ensureCtx())return;
   if(run.waiting){var ww=where(run.elapsed);run.waiting=false;run.limit=limitFrom(ww.pass*run.plan.n+ww.s)}
   var w=where(run.elapsed);
-  run.t0=ctx.currentTime+0.05-run.elapsed;
+  run.t0=ctx.currentTime+0.05-run.elapsed;run.floor=run.elapsed;
   run.next=w.pass*run.plan.n+w.s;
   run.paused=false;
   schedule();paint();tick();askWake();
@@ -710,7 +713,7 @@ function finish(){
 function tick(){
   if(!run)return;
   var el,pl=run.plan,p=state.pads[run.i],rep=pl.loops!==1;
-  if(run.paused)el=run.elapsed;else{schedule();el=Math.max(0,ctx.currentTime-run.t0)}
+  if(run.paused)el=run.elapsed;else{schedule();el=Math.max(run.floor||0,ctx.currentTime-run.t0)}   /* floor : jamais avant le point de reprise */
   var w=where(el);
   if(w.pass>=pl.loops){if(rep&&p.say)announce(phrase("end"),900);finish();return}
   if(!run.paused&&w.pass*pl.n+w.s>run.limit){
@@ -734,7 +737,16 @@ function tick(){
   e.sub.textContent=parts.join(" · ");
   {
     var S=$("session");
-    S.classList.toggle("paused",run.paused);
+    S.classList.toggle("paused",run.paused&&!run.waiting);
+    S.classList.toggle("waiting",!!run.waiting);
+    var seg=w.pass*pl.n+w.s;
+    if(run.lastSeg!==undefined&&run.lastSeg!==seg&&motionOK()){
+      try{$("sTime").animate([{transform:"scale(.94)",opacity:.35},{transform:"none",opacity:1}],{duration:260,easing:"cubic-bezier(.2,.8,.2,1)"})}catch(e){}
+    }
+    if(run.lastWaiting&&!run.waiting&&motionOK()){
+      try{$("sTime").animate([{transform:"scale(1.05)"},{transform:"none"}],{duration:220,easing:"cubic-bezier(.2,.8,.2,1)"})}catch(e){}
+    }
+    run.lastSeg=seg;run.lastWaiting=!!run.waiting;
     S.style.setProperty("--prog",(1-w.rem/w.dur).toFixed(3));
     $("sTime").textContent=fmt(Math.ceil(w.rem));
     $("sCount").textContent=e.rep.textContent;
@@ -746,12 +758,12 @@ function tick(){
     }
   }
 }
-setInterval(tick,100);
+setInterval(tick,50);
 
 /* Gestes sur la page du chrono : un appui = suivant (ou lancer quand ça attend),
    deux appuis rapides = pause ou reprise, appui long = arrêt. */
 (function(){
-  var S=$("session"),lpT=null,lpDone=false,tapT=null;
+  var S=$("session"),lpT=null,lpDone=false,tapT=null,quietUntil=0;
   function inCtl(){return false}
   S.addEventListener("pointerdown",function(ev){
     if(inCtl(ev.target)||!run)return;
@@ -767,6 +779,11 @@ setInterval(tick,100);
   S.addEventListener("click",function(ev){
     if(inCtl(ev.target)||!run)return;
     if(lpDone){lpDone=false;return}
+    if(Date.now()<quietUntil)return;
+    if(run.waiting&&!tapT){
+      /* en attente : un appui lance tout de suite, le second appui éventuel est ignoré */
+      resume();quietUntil=Date.now()+350;return;
+    }
     if(tapT){clearTimeout(tapT);tapT=null;if(run){if(run.paused&&!run.waiting)resume();else if(!run.paused)pause()}return}
     tapT=setTimeout(function(){
       tapT=null;if(!run)return;
