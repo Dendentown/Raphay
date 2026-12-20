@@ -151,6 +151,43 @@ dialog h3{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px;text-
 .acts .ok{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .err{color:var(--p3);font-size:13px;margin:0 0 8px;min-height:1.2em}
 </style>
+<style>
+.session{position:fixed;inset:0;z-index:3;background:var(--bg);display:flex;flex-direction:column;gap:14px;padding:16px;
+  cursor:pointer;user-select:none;-webkit-user-select:none;overflow:hidden;touch-action:manipulation}
+.session::before{content:"";position:absolute;inset:0;background:var(--pc);opacity:.16;transform-origin:bottom;transform:scaleY(var(--prog,0))}
+.session>*{position:relative}
+.s-name{font-weight:600;font-size:17px}
+.s-count{font-family:var(--display);font-weight:700;font-size:36px;line-height:1.05;color:var(--pc)}
+.s-chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{width:36px;height:36px;border-radius:10px;border:2px solid var(--line);display:grid;place-items:center;
+  font-family:var(--display);font-weight:700;font-size:18px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chip.done{background:var(--pc);border-color:var(--pc);color:var(--bg)}
+.chip.cur{border-color:var(--pc);border-width:3px;color:var(--pc)}
+.s-mid{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.s-time{font-family:var(--display);font-weight:700;font-variant-numeric:tabular-nums;line-height:.9;font-size:clamp(96px,36vw,220px)}
+.session.paused .s-time{color:var(--muted)}
+.s-sub{font-size:17px;font-weight:500;color:var(--muted);text-align:center}
+.s-hint{margin:0;text-align:center;font-size:14px;color:var(--muted)}
+.s-ctl{display:flex;gap:10px}
+.s-ctl button{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:14px 10px;font-weight:600;cursor:pointer}
+</style>
+<div class="session" id="session" hidden>
+  <div>
+    <div class="s-name" id="sName"></div>
+    <div class="s-count" id="sCount"></div>
+  </div>
+  <div class="s-chips" id="sChips" aria-hidden="true"></div>
+  <div class="s-mid">
+    <div class="s-time" id="sTime"></div>
+    <div class="s-sub" id="sSub"></div>
+  </div>
+  <p class="s-hint">Touche l'écran pour passer à la répétition suivante.</p>
+  <div class="s-ctl" id="sCtl">
+    <button type="button" id="sPause">Pause</button>
+    <button type="button" id="sQuit">Arrêter</button>
+  </div>
+</div>
+
 <dialog id="sheet" aria-labelledby="sheetTitle">
   <form id="form">
     <h2 id="sheetTitle">Régler le bouton</h2>
@@ -185,7 +222,7 @@ dialog h3{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 8px;text-
 <script>
 (function(){
 "use strict";
-var VERSION=10;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=11;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12;
 var DEFAULTS={
   pads:[
@@ -370,8 +407,15 @@ function where(el){
 var ORD=["première","deuxième","troisième","quatrième","cinquième","sixième","septième","huitième","neuvième","dixième",
   "onzième","douzième","treizième","quatorzième","quinzième","seizième","dix-septième","dix-huitième","dix-neuvième","vingtième"];
 function ordinal(n){return n<=ORD.length?ORD[n-1]:n+"e"}
+var sayTimer=null;
+function hush(){
+  if(sayTimer){clearTimeout(sayTimer);sayTimer=null}
+  try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}
+}
 function announce(text,delay){
-  setTimeout(function(){
+  if(sayTimer)clearTimeout(sayTimer);   /* une seule annonce en attente : la plus récente */
+  sayTimer=setTimeout(function(){
+    sayTimer=null;
     try{
       if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
       var u=new SpeechSynthesisUtterance(text);
@@ -381,8 +425,30 @@ function announce(text,delay){
   },delay);
 }
 function halt(){
+  $("session").hidden=true;
   if(!run)return;
   silence();run=null;dropWake();
+}
+/* Page de séance : s'ouvre pour un bouton répété, un appui n'importe où passe à la répétition suivante. */
+function openSession(){
+  var S=$("session"),pl=run.plan,chips=$("sChips");
+  S.style.setProperty("--pc","var(--p"+(run.i+1)+")");
+  $("sName").textContent=state.pads[run.i].name||("Bouton "+(run.i+1));
+  chips.textContent="";
+  if(isFinite(pl.loops)&&pl.loops<=40)for(var k=1;k<=pl.loops;k++){
+    var c=document.createElement("span");c.className="chip";c.textContent=k;chips.appendChild(c);
+  }
+  run.chipPass=-1;S.hidden=false;
+}
+function nextRep(){
+  if(!run)return;
+  if(run.paused){resume();return}
+  var pl=run.plan,target=where(Math.max(0,ctx.currentTime-run.t0)).pass+1;
+  silence();
+  if(target>=pl.loops){if(state.pads[run.i].say)announce("c'est fini",300);finish();return}
+  run.elapsed=target*pl.pass;run.cur=target;
+  run.t0=ctx.currentTime+0.05-run.elapsed;run.next=target*pl.n;
+  schedule();tick();
 }
 function start(i){
   halt();
@@ -392,11 +458,11 @@ function start(i){
   /* manual : chaque répétition attend un mot ou un appui ; cur : répétition en cours ; said : dernière annoncée */
   run={i:i,plan:pl,t0:ctx.currentTime+0.08,next:0,nodes:[],paused:false,elapsed:0,
        manual:!!p.manual&&pl.loops!==1,cur:0,waiting:false,said:-1};
+  if(pl.loops!==1)openSession();
   schedule();paint();tick();askWake();
 }
 function stop(){
-  halt();
-  try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}
+  halt();hush();
   paint();
 }
 function pause(){
@@ -420,7 +486,7 @@ function clearDone(){
 }
 function finish(){
   var e=els[run.i];
-  run=null;dropWake();
+  run=null;dropWake();$("session").hidden=true;
   e.pad.classList.add("done");paint();
   e.time.textContent="0:00";e.sub.textContent="Terminé";
   doneTimer=setTimeout(function(){clearDone();paint()},2000);
@@ -451,9 +517,26 @@ function tick(){
   if(pl.n>1&&!run.waiting)parts.push("Chrono "+(w.s+1)+" sur "+pl.n);
   if(!parts.length)parts.push("Touche pour mettre en pause");
   e.sub.textContent=parts.join(" · ");
+  if(rep){
+    var S=$("session");
+    S.classList.toggle("paused",run.paused);
+    S.style.setProperty("--prog",(1-w.rem/w.dur).toFixed(3));
+    $("sTime").textContent=fmt(Math.ceil(w.rem));
+    $("sCount").textContent=e.rep.textContent;
+    $("sSub").textContent=run.waiting?"Touche l'écran ou dis go pour lancer":parts.join(" · ").replace("Touche pour mettre en pause","");
+    $("sPause").textContent=run.paused?(run.waiting?"Lancer":"Reprendre"):"Pause";
+    if(run.chipPass!==w.pass){
+      run.chipPass=w.pass;
+      var cs=$("sChips").children;
+      for(var k=0;k<cs.length;k++)cs[k].className="chip"+(k<w.pass?" done":(k===w.pass?" cur":""));
+    }
+  }
 }
 setInterval(tick,100);
 
+$("session").addEventListener("click",function(ev){if(!$("sCtl").contains(ev.target))nextRep()});
+$("sPause").addEventListener("click",function(){if(run){if(run.paused)resume();else pause()}});
+$("sQuit").addEventListener("click",function(){stop()});
 $("tPause").addEventListener("click",function(){if(run){if(run.paused)resume();else pause()}});
 $("tRestart").addEventListener("click",function(){if(run)start(run.i)});
 $("tReset").addEventListener("click",stop);
