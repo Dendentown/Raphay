@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raphey</title>
-<meta name="claude:search" content="Minuteur à quatre boutons programmables. Chaque bouton lance un chrono ou un programme de plusieurs chronos à la suite, répétés ou non, avec pause et reprise. Trois tics marquent les trois dernières secondes puis une sonnerie retentit. Un appui long choisit le bouton que la voix démarre en disant start ou top. Minuteur d'intervalles, chrono de séries, interval timer.">
+<meta name="claude:search" content="Minuteur à quatre boutons programmables. Chaque bouton lance un chrono ou un programme de plusieurs chronos à la suite, répétés ou non, avec pause et reprise. Trois tics marquent les trois dernières secondes puis une sonnerie retentit. Un appui long choisit le bouton que la voix démarre en disant start, go ou c'est parti. Minuteur d'intervalles, chrono de séries, interval timer.">
 <meta name="theme-color" content="#0f151d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -114,7 +114,7 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
   <button class="mic" id="mic" type="button" aria-pressed="false" disabled>Activer la voix</button>
   <div class="seg" role="group" aria-label="Mot qui démarre le chrono">
     <button type="button" data-word="start">start</button>
-    <button type="button" data-word="top">top</button>
+    <button type="button" data-word="go">go</button>
     <button type="button" data-word="parti">c'est parti</button>
     <button type="button" data-word="both">tous</button>
   </div>
@@ -207,7 +207,7 @@ function load(extra){
       }
     });
     if(s.sel>=0&&s.sel<4)state.sel=s.sel|0;
-    if(["start","top","parti","both"].indexOf(s.word)>=0)state.word=s.word;
+    if(["start","go","parti","both"].indexOf(s.word)>=0)state.word=s.word;
   }
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
@@ -477,29 +477,29 @@ $("form").addEventListener("submit",function(ev){
 
 /* ---------- voix ---------- */
 var mic=$("mic"),vstat=$("vstat"),voice=null,voiceOn=false;
-var WORDS={start:"start|starts|starte|startes|starter|star|stars",top:"top|tops|tope|topes|taupe|taupes|hop",
-           parti:"c ?est parti|parti|partie|partis|partez"},PAUSE="pause|pauses|pose|poses";
-var PAUSE_RE=new RegExp("^("+PAUSE+")$"),seen={key:null,count:0},lastFire=0;
+var WORDS={start:"start|starts|starte|startes|starter|star|stars",go:"go|gos|goh|gogo",
+           parti:"c ?est parti|parti|partie|partis|partez"},PAUSE="pause|pauses|pose|poses",STOP="stop|stops|stoppe|stoppes|stopper";
+var PAUSE_RE=new RegExp("^("+PAUSE+")$"),STOP_RE=new RegExp("^("+STOP+")$"),seen={key:null,count:0},lastFire=0;
 function clean(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ")}
 function cmdRe(){
   var w=state.word,parts=[];
-  ["start","top","parti"].forEach(function(k){if(w===k||w==="both")parts.push(WORDS[k])});
-  parts.push(PAUSE);
+  ["start","go","parti"].forEach(function(k){if(w===k||w==="both")parts.push(WORDS[k])});
+  parts.push(PAUSE,STOP);
   return new RegExp("\\b("+parts.join("|")+")\\b","g");
 }
 /* Compte les mots de commande d'une phrase et retient le dernier. */
 function scan(text){
   var t=clean(text),re=cmdRe(),m,n=0,last=null;
-  while((m=re.exec(t))){n++;last=PAUSE_RE.test(m[1])?"pause":"go"}
+  while((m=re.exec(t))){n++;last=PAUSE_RE.test(m[1])?"pause":(STOP_RE.test(m[1])?"stop":"go")}
   return {n:n,last:last};
 }
 function wordsLabel(){
-  if(state.word==="both")return "« start », « top » ou « c'est parti »";
+  if(state.word==="both")return "« start », « go » ou « c'est parti »";
   return state.word==="parti"?"« c'est parti »":"« "+state.word+" »";
 }
 function selName(){return state.pads[state.sel].name||"le bouton "+(state.sel+1)}
 function listenText(){
-  return "J'écoute. Dis "+wordsLabel()+" pour lancer "+selName()+", « pause » pour suspendre.";
+  return "J'écoute. Dis "+wordsLabel()+" pour lancer "+selName()+", « pause » pour suspendre, « stop » pour arrêter.";
 }
 function fire(cmd){
   var now=Date.now();
@@ -507,6 +507,8 @@ function fire(cmd){
   lastFire=now;
   if(cmd==="pause"){
     if(run&&!run.paused){pause();vstat.textContent="Entendu, en pause. Dis "+wordsLabel()+" pour reprendre."}
+  }else if(cmd==="stop"){
+    if(run){stop();vstat.textContent="Entendu, arrêté. Dis "+wordsLabel()+" pour relancer."}
   }else if(run&&run.paused&&run.i===state.sel){resume();chirp();vstat.textContent="Entendu, ça reprend."}
   else{start(state.sel);chirp();vstat.textContent="Entendu, "+selName()+" est lancé."}
 }
