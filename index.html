@@ -82,11 +82,10 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 .pad.paused .time{color:var(--muted)}
 .sub{font-size:13.5px;color:var(--muted);font-weight:500}
 .foot{display:flex;align-items:center;gap:8px;min-height:30px}
-.loops{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px 0 8px;border-radius:999px;
-  background:var(--pc);color:var(--surface);font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:.02em}
-.loops svg{width:15px;height:15px;flex:none}
-.loops.man{background:transparent;color:var(--pc);box-shadow:inset 0 0 0 2px var(--pc)}
-.loops:empty{display:none}
+.pad-main>.wm{position:absolute;right:-4px;bottom:-14px;margin:0;pointer-events:none;white-space:nowrap;
+  font-family:var(--display);font-weight:700;font-size:clamp(90px,30vw,170px);line-height:1;letter-spacing:-.02em;
+  color:var(--pc);opacity:.13}
+.pad-main>.wm.man{color:transparent;-webkit-text-stroke:2px var(--pc);opacity:.28}
 .mid{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:hidden}
 .mini{display:flex;flex-direction:column;gap:1px;font-family:var(--display);font-weight:600;font-variant-numeric:tabular-nums;
   font-size:clamp(17px,4.8vw,26px);line-height:1.05;color:var(--muted)}
@@ -331,7 +330,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=37;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=38;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -421,8 +420,9 @@ function build(){
     var mini=document.createElement("div");mini.className="mini";mini.setAttribute("aria-hidden","true");
     mid.appendChild(time);mid.appendChild(mini);
     var foot=document.createElement("div");foot.className="foot";
-    var loops=document.createElement("span");loops.className="loops";
-    foot.appendChild(loops);foot.appendChild(sub);
+    var loops=document.createElement("span");loops.className="wm";loops.setAttribute("aria-hidden","true");
+    main.appendChild(loops);   /* filigrane « ×6 » au fond, sous le contenu */
+    foot.appendChild(sub);
     main.appendChild(top);main.appendChild(mid);main.appendChild(foot);
     var edit=document.createElement("button");edit.type="button";edit.className="pad-edit";edit.textContent="Régler";
     pad.appendChild(main);pad.appendChild(edit);grid.appendChild(pad);
@@ -505,15 +505,11 @@ function removePad(i){
   armed=-1;save();build();paint();
 }
 
-/* Pastille « ↻ ×6 » : pleine en automatique, contour seul quand les répétitions sont en manuel. */
-var LOOP_SVG='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.5v3h-3"/></svg>';
+/* Filigrane « ×6 » au fond du bouton : plein en automatique, en contour quand les répétitions sont en manuel. */
 function paintLoops(el,p){
   var rep=p.inf||p.loops>1;
   el.classList.toggle("man",rep&&!!p.manual);
-  if(!rep){el.textContent="";el.removeAttribute("aria-label");return}
-  el.innerHTML=LOOP_SVG;
-  el.appendChild(document.createTextNode(p.inf?"∞":"×"+p.loops));
-  el.setAttribute("aria-label",(p.inf?"Répété sans fin":"Répété "+p.loops+" fois")+(p.manual?", manuel":""));
+  el.textContent=rep?(p.inf?"×∞":"×"+p.loops):"";
 }
 
 /* ---------- son ---------- */
