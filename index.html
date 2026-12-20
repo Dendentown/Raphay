@@ -86,8 +86,8 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
   font-family:var(--display);font-weight:700;font-size:clamp(90px,30vw,170px);line-height:1;letter-spacing:-.02em;
   color:var(--pc);opacity:.13}
 .pad-main>.wm.man{color:transparent;-webkit-text-stroke:2px var(--pc);opacity:.28}
-.mid{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:hidden}
-.mini{display:flex;flex-direction:column;gap:1px;font-family:var(--display);font-weight:600;font-variant-numeric:tabular-nums;
+.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:0;overflow:hidden;text-align:center}
+.mini{display:flex;flex-direction:column;align-items:center;gap:1px;font-family:var(--display);font-weight:600;font-variant-numeric:tabular-nums;
   font-size:clamp(17px,4.8vw,26px);line-height:1.05;color:var(--muted)}
 .mini span:nth-child(2){opacity:.75}.mini span:nth-child(3){opacity:.55}.mini span:nth-child(4){opacity:.4}
 .pad.many .time{font-size:clamp(38px,12vw,88px)}
@@ -330,7 +330,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=38;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=39;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
