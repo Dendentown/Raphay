@@ -182,9 +182,12 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 .sh-foot .del.sure{background:var(--p3);color:var(--surface);border-radius:999px;padding:12px 16px}
 .sh-foot .ok{margin-left:auto;flex:0 1 220px;border:0;border-radius:999px;padding:14px 18px;font-weight:600;font-size:16px;
   background:var(--pc,var(--ink));color:var(--surface);cursor:pointer}
-.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:4px}
-.seg button{border:0;border-radius:9px;background:transparent;padding:10px;font-weight:600;font-size:15px;color:var(--muted);cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.whead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.whead h3{margin:0;font-size:16px;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:0}
+.whead label{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--muted);cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.wchip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 13px;font-size:15px;font-weight:500;color:var(--muted);cursor:pointer}
+.wchip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .vstat{margin:0;font-size:14px;color:var(--muted);overflow-wrap:anywhere}
 .err{color:var(--p3);font-size:13px;margin:0 0 8px;min-height:1.2em}
 </style>
@@ -195,15 +198,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
     <button type="button" class="sh-x" id="vClose" aria-label="Fermer">✕</button>
   </div>
   <div class="sh-body" style="padding-bottom:calc(18px + env(safe-area-inset-bottom))">
-    <div class="card">
-      <span class="lbl">Mot qui lance le chrono</span>
-      <div class="seg" role="group" aria-label="Mot qui lance le chrono">
-        <button type="button" data-word="go">go</button>
-        <button type="button" data-word="start">start</button>
-        <button type="button" data-word="parti">c'est parti</button>
-        <button type="button" data-word="both">les trois</button>
-      </div>
-    </div>
+    <div id="wordCards" style="display:contents"></div>
     <div class="card">
       <span class="lbl">Micro</span>
       <p class="vstat" id="vstat">Vérification du micro…</p>
@@ -296,7 +291,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=14;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=15;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -305,7 +300,7 @@ var DEFAULTS={
     {name:"Séries",steps:[{sec:45,reps:1}],loops:5,inf:false,say:false},
     {name:"Effort et repos",steps:[{sec:30,reps:1},{sec:10,reps:1}],loops:8,inf:false,say:false}
   ],
-  sel:0, word:"both"
+  sel:0, voice:null
 };
 var state, run=null, ctx=null, wake=null, doneTimer=null, els=[];
 var armed=-1;   /* bouton répété déjà touché une fois : le prochain appui le lance */
@@ -341,7 +336,7 @@ function load(extra){
       }
     });
     if(s.sel>=0&&s.sel<state.pads.length)state.sel=s.sel|0;
-    if(["start","go","parti","both"].indexOf(s.word)>=0)state.word=s.word;
+    if(s.voice&&typeof s.voice==="object")state.voice=s.voice;
   }
 }
 function newPad(i){return {name:"Bouton "+(i+1),steps:[{sec:60,reps:1}],loops:1,inf:false,say:false,manual:false}}
@@ -778,30 +773,86 @@ $("vClose").addEventListener("click",function(){if(vsheet.close)vsheet.close();e
 
 /* ---------- voix ---------- */
 var mic=$("mic"),vstat=$("vstat"),voice=null,voiceOn=false;
-var WORDS={start:"start|starts|starte|startes|starter|star|stars",go:"go|gos|goh|gogo",
-           parti:"c ?est parti|parti|partie|partis|partez"},PAUSE="pause|pauses|pose|poses",STOP="stop|stops|stoppe|stoppes|stopper",
-    NEXT="suivant|suivante|suivants|suivantes|next",RESUME="reprendre|reprends|reprend|reprise|continue|continuer";
-var PAUSE_RE=new RegExp("^("+PAUSE+")$"),STOP_RE=new RegExp("^("+STOP+")$"),NEXT_RE=new RegExp("^("+NEXT+")$"),RESUME_RE=new RegExp("^("+RESUME+")$"),seen={key:null,count:0},lastFire=0;
-function clean(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ")}
-function cmdRe(){
-  var w=state.word,parts=[];
-  ["start","go","parti"].forEach(function(k){if(w===k||w==="both")parts.push(WORDS[k])});
-  parts.push(PAUSE,STOP,NEXT,RESUME);
-  return new RegExp("\\b("+parts.join("|")+")\\b","g");
+/* Mots reconnus, par action. re : variantes que la reconnaissance écrit souvent ; off : désactivé au départ. */
+var ACTIONS=[
+  {id:"go",label:"Lancer",words:[
+    {id:"go",label:"go",re:"go|gos|goh|gogo"},
+    {id:"start",label:"start",re:"start|starts|starte|startes|starter|star|stars"},
+    {id:"parti",label:"c'est parti",re:"c ?est parti|cest parti|parti|partie|partis"},
+    {id:"partez",label:"partez",re:"partez"},
+    {id:"onyva",label:"on y va",re:"on y va|ont y va"},
+    {id:"lance",label:"lance",re:"lance|lances|lancer|lancez"},
+    {id:"demarre",label:"démarre",re:"demarre|demarres|demarrer|demarrez"},
+    {id:"commence",label:"commence",re:"commence|commences|commencer|commencez"},
+    {id:"letsgo",label:"let's go",re:"let ?s go|lets go"},
+    {id:"begin",label:"begin",re:"begin"},
+    {id:"allez",label:"allez",re:"allez",off:1},
+    {id:"top",label:"top",re:"top|tops|tope|taupe",off:1}]},
+  {id:"next",label:"Suivant",words:[
+    {id:"suivant",label:"suivant",re:"suivant|suivante|suivants|suivantes"},
+    {id:"next",label:"next",re:"next|nexte"},
+    {id:"skip",label:"skip",re:"skip"},
+    {id:"onpasse",label:"on passe",re:"on passe"},
+    {id:"apres",label:"après",re:"apres",off:1},
+    {id:"encore",label:"encore",re:"encore",off:1}]},
+  {id:"pause",label:"Pause",words:[
+    {id:"pause",label:"pause",re:"pause|pauses|pose|poses"},
+    {id:"attends",label:"attends",re:"attends|attend|attendez"},
+    {id:"wait",label:"wait",re:"wait|ouette"},
+    {id:"hold",label:"hold",re:"hold"},
+    {id:"break",label:"break",re:"break|brake"}]},
+  {id:"resume",label:"Reprendre",words:[
+    {id:"reprendre",label:"reprendre",re:"reprendre|reprends|reprend|reprenez"},
+    {id:"continue",label:"continue",re:"continue|continues|continuer|continuez"},
+    {id:"resume",label:"resume",re:"resume|resumes"},
+    {id:"onreprend",label:"on reprend",re:"on reprend|reprise"}]},
+  {id:"stop",label:"Stop",words:[
+    {id:"stop",label:"stop",re:"stop|stops|stoppe|stoppes|stopper"},
+    {id:"arrete",label:"arrête",re:"arrete|arretes|arreter|arretez"},
+    {id:"termine",label:"terminé",re:"termine|terminer"},
+    {id:"end",label:"end",re:"end"},
+    {id:"finish",label:"finish",re:"finish"},
+    {id:"halt",label:"halt",re:"halt"},
+    {id:"fin",label:"fin",re:"fin",off:1}]}
+];
+var seen={key:null,count:0},lastFire=0,matcher=null;
+/* Mots actifs : ceux enregistrés, sinon les réglages de départ. */
+function wordOn(a,w){
+  var v=state.voice&&state.voice[a.id];
+  return Array.isArray(v)?v.indexOf(w.id)>=0:!w.off;
 }
+function enabled(a){return a.words.filter(function(w){return wordOn(a,w)})}
+function buildMatcher(){
+  var all=[],per=[];
+  ACTIONS.forEach(function(a){
+    var pats=enabled(a).map(function(w){return w.re});
+    if(!pats.length)return;
+    all=all.concat(pats);
+    per.push({id:a.id,re:new RegExp("^("+pats.join("|")+")$")});
+  });
+  /* les expressions longues d'abord, pour que « on y va » passe avant « va » */
+  all.sort(function(x,y){return y.length-x.length});
+  matcher=all.length?{re:all.join("|"),per:per}:null;
+}
+function clean(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ")}
 /* Compte les mots de commande d'une phrase et retient le dernier. */
 function scan(text){
-  var t=clean(text),re=cmdRe(),m,n=0,last=null;
-  while((m=re.exec(t))){n++;last=PAUSE_RE.test(m[1])?"pause":STOP_RE.test(m[1])?"stop":NEXT_RE.test(m[1])?"next":RESUME_RE.test(m[1])?"resume":"go"}
+  if(!matcher)return {n:0,last:null};
+  var t=clean(text),re=new RegExp("\\b("+matcher.re+")\\b","g"),m,n=0,last=null;
+  while((m=re.exec(t))){
+    n++;
+    for(var k=0;k<matcher.per.length;k++)if(matcher.per[k].re.test(m[1])){last=matcher.per[k].id;break}
+  }
   return {n:n,last:last};
 }
-function wordsLabel(){
-  if(state.word==="both")return "« start », « go » ou « c'est parti »";
-  return state.word==="parti"?"« c'est parti »":"« "+state.word+" »";
+function wordsOf(id,max){
+  var a=ACTIONS.filter(function(x){return x.id===id})[0],ws=enabled(a).slice(0,max||3).map(function(w){return "« "+w.label+" »"});
+  return ws.length?ws.join(", "):"(aucun mot)";
 }
+function wordsLabel(){return wordsOf("go",3)}
 function selName(){return state.pads[state.sel].name||"le bouton "+(state.sel+1)}
 function listenText(){
-  return "J'écoute. Dis "+wordsLabel()+" pour lancer "+selName()+". Aussi : « pause », « reprendre », « suivant », « stop ».";
+  return "J'écoute. Dis "+wordsLabel()+" pour lancer "+selName()+".";
 }
 function fire(cmd){
   var now=Date.now();
@@ -888,11 +939,45 @@ mic.addEventListener("click",function(){
     voiceOff(/not_granted/.test(m)?"Micro refusé. La voix reste coupée.":"Le micro n'a pas démarré. Touche le bouton pour réessayer.");
   });
 });
-document.querySelectorAll(".seg button").forEach(function(b){
-  b.addEventListener("click",function(){state.word=b.dataset.word;save();paintWord();if(voiceOn)vstat.textContent=listenText()});
-});
+function setWords(a,ids){
+  if(!state.voice||typeof state.voice!=="object")state.voice={};
+  state.voice[a.id]=ids;save();buildMatcher();paintWord();
+  if(voiceOn)vstat.textContent=listenText();
+}
+function buildWordCards(){
+  var box=$("wordCards");box.textContent="";
+  ACTIONS.forEach(function(a){
+    var card=document.createElement("div");card.className="card";
+    var head=document.createElement("div");head.className="whead";
+    var t=document.createElement("h3");t.textContent=a.label;head.appendChild(t);
+    var all=document.createElement("label");
+    var sw=document.createElement("input");sw.type="checkbox";sw.className="switch";sw.id="all-"+a.id;sw.dataset.act=a.id;
+    all.appendChild(document.createTextNode("Tous"));all.appendChild(sw);head.appendChild(all);
+    sw.addEventListener("change",function(){setWords(a,sw.checked?a.words.map(function(w){return w.id}):[])});
+    card.appendChild(head);
+    var chips=document.createElement("div");chips.className="chips";chips.setAttribute("role","group");chips.setAttribute("aria-label","Mots pour "+a.label);
+    a.words.forEach(function(w){
+      var c=document.createElement("button");c.type="button";c.className="wchip";c.textContent=w.label;c.dataset.act=a.id;c.dataset.word=w.id;
+      c.addEventListener("click",function(){
+        var on=enabled(a).map(function(x){return x.id}),k=on.indexOf(w.id);
+        if(k>=0)on.splice(k,1);else on.push(w.id);
+        setWords(a,on);
+      });
+      chips.appendChild(c);
+    });
+    card.appendChild(chips);box.appendChild(card);
+  });
+}
 function paintWord(){
-  document.querySelectorAll(".seg button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.word===state.word?"true":"false")});
+  ACTIONS.forEach(function(a){
+    var n=0;
+    a.words.forEach(function(w){
+      var on=wordOn(a,w);if(on)n++;
+      var c=document.querySelector('.wchip[data-act="'+a.id+'"][data-word="'+w.id+'"]');
+      if(c)c.setAttribute("aria-pressed",on?"true":"false");
+    });
+    var sw=$("all-"+a.id);if(sw)sw.checked=n===a.words.length;
+  });
 }
 function voiceReady(v,missing){
   if(!v){vstat.textContent=missing;return}
@@ -946,7 +1031,7 @@ function initInstall(){
 /* ---------- démarrage ---------- */
 function boot(data){
   $("ver").textContent="v"+VERSION;
-  load(data);build();paint();paintWord();initVoice();initInstall();
+  load(data);buildMatcher();buildWordCards();build();paint();paintWord();initVoice();initInstall();
   var hot=window.claude&&window.claude.hot;
   if(hot&&hot.snapshot)hot.snapshot(function(){return state});
   /* Hors de Claude : mise en cache pour installer la page et l'ouvrir sans réseau. */
