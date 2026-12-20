@@ -201,7 +201,7 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 <script>
 (function(){
 "use strict";
-var VERSION=12;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=13;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12;
 var DEFAULTS={
   pads:[
@@ -213,6 +213,7 @@ var DEFAULTS={
   sel:0, word:"both"
 };
 var state, run=null, ctx=null, wake=null, doneTimer=null, els=[];
+var armed=-1;   /* bouton répété déjà touché une fois : le prochain appui le lance */
 function $(id){return document.getElementById(id)}
 
 /* ---------- données ---------- */
@@ -293,9 +294,14 @@ function build(){
     main.addEventListener("contextmenu",function(e){e.preventDefault()});
     main.addEventListener("click",function(){
       if(lp){lp=false;return}
+      var p=state.pads[i];
       if(run&&run.i===i){if(run.paused)resume();else pause()}
-      else if(voiceOn&&state.sel!==i){stop();select(i)}   /* voix active : on choisit, la voix lancera */
-      else{select(i);start(i)}
+      else if(p.inf||p.loops>1){
+        /* bouton répété : premier appui = choisir, second appui = lancer */
+        if(armed===i)start(i);else{armed=i;select(i)}
+      }
+      else if(voiceOn&&state.sel!==i){armed=-1;stop();select(i)}   /* voix active : on choisit, la voix lancera */
+      else{armed=-1;select(i);start(i)}
     });
     edit.addEventListener("click",function(){openSheet(i)});
   });
@@ -311,7 +317,7 @@ function paint(){
     if(!on){
       e.pad.classList.remove("last3");e.rep.textContent="";
       e.main.style.setProperty("--prog",0);
-      if(!e.pad.classList.contains("done")){var pl=plan(p);e.time.textContent=fmt(pl.pass);e.sub.textContent=summary(p,pl)}
+      if(!e.pad.classList.contains("done")){var pl=plan(p);e.time.textContent=fmt(pl.pass);e.sub.textContent=armed===i?"Prêt":summary(p,pl)}
     }
   });
   $("transport").hidden=!run;paintAdv();
@@ -408,36 +414,52 @@ function halt(){
   if(!run)return;
   silence();run=null;dropWake();
 }
-/* Page de séance : s'ouvre pour un bouton répété, un appui n'importe où passe à la répétition suivante. */
+/* Page de séance : le bouton lancé s'agrandit en plein écran. Répété : un appui passe à la répétition suivante. */
 function openSession(){
   var S=$("session"),pl=run.plan,chips=$("sChips");
   S.style.setProperty("--pc","var(--p"+(run.i+1)+")");
   $("sName").textContent=state.pads[run.i].name||("Bouton "+(run.i+1));
   chips.textContent="";
-  if(isFinite(pl.loops)&&pl.loops<=40)for(var k=1;k<=pl.loops;k++){
+  if(pl.loops!==1&&isFinite(pl.loops)&&pl.loops<=40)for(var k=1;k<=pl.loops;k++){
     var c=document.createElement("span");c.className="chip";c.textContent=k;chips.appendChild(c);
   }
-  run.chipPass=-1;S.hidden=false;
+  run.chipPass=-1;
+  var was=S.hidden;S.hidden=false;
+  /* le pavé se déploie jusqu'à remplir l'écran */
+  try{
+    if(was&&S.animate&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      var r=els[run.i].pad.getBoundingClientRect(),W=window.innerWidth,H=window.innerHeight;
+      S.animate([
+        {clipPath:"inset("+r.top+"px "+(W-r.right)+"px "+(H-r.bottom)+"px "+r.left+"px round 18px)"},
+        {clipPath:"inset(0px 0px 0px 0px round 0px)"}
+      ],{duration:380,easing:"ease-in-out"});
+    }
+  }catch(e){}
 }
-function nextRep(){
+function nextRep(skip){
   if(!run)return;
-  if(run.paused){resume();return}
-  var pl=run.plan,target=where(Math.max(0,ctx.currentTime-run.t0)).pass+1;
+  if(run.waiting||(run.paused&&!skip)){resume();return}
+  if(!ensureCtx())return;
+  var pl=run.plan,el=run.paused?run.elapsed:Math.max(0,ctx.currentTime-run.t0),target=where(el).pass+1;
   silence();
   if(target>=pl.loops){if(state.pads[run.i].say)announce("c'est fini",300);finish();return}
-  run.elapsed=target*pl.pass;run.cur=target;
+  run.elapsed=target*pl.pass;run.cur=target;run.paused=false;
   run.t0=ctx.currentTime+0.05-run.elapsed;run.next=target*pl.n;
-  schedule();tick();
+  schedule();paint();tick();askWake();
+}
+function clearDone(){
+  if(doneTimer){clearTimeout(doneTimer);doneTimer=null}
+  els.forEach(function(e){e.pad.classList.remove("done")});
 }
 function start(i){
-  halt();
+  halt();armed=-1;
   if(!ensureCtx())return;
   clearDone();
   var p=state.pads[i],pl=plan(p);
   /* manual : chaque répétition attend un mot ou un appui ; cur : répétition en cours ; said : dernière annoncée */
   run={i:i,plan:pl,t0:ctx.currentTime+0.08,next:0,nodes:[],paused:false,elapsed:0,
        manual:!!p.manual&&pl.loops!==1,cur:0,waiting:false,said:-1};
-  if(pl.loops!==1)openSession();
+  openSession();
   schedule();paint();tick();askWake();
 }
 function stop(){
@@ -458,10 +480,6 @@ function resume(){
   run.next=w.pass*run.plan.n+w.s;
   run.paused=false;
   schedule();paint();tick();askWake();
-}
-function clearDone(){
-  if(doneTimer){clearTimeout(doneTimer);doneTimer=null}
-  els.forEach(function(e){e.pad.classList.remove("done")});
 }
 function finish(){
   var e=els[run.i];
@@ -495,7 +513,7 @@ function tick(){
   else if(run.paused)parts.push("En pause");
   if(pl.n>1&&!run.waiting)parts.push("Chrono "+(w.s+1)+" sur "+pl.n);
   e.sub.textContent=parts.join(" · ");
-  if(rep){
+  {
     var S=$("session");
     S.classList.toggle("paused",run.paused);
     S.style.setProperty("--prog",(1-w.rem/w.dur).toFixed(3));
@@ -512,7 +530,9 @@ function tick(){
 }
 setInterval(tick,100);
 
-$("session").addEventListener("click",function(ev){if(!$("sCtl").contains(ev.target))nextRep()});
+$("session").addEventListener("click",function(ev){if($("sCtl").contains(ev.target)||!run)return;
+  if(run.plan.loops===1){if(run.paused)resume();else pause()}   /* une fois : l'appui met en pause ou reprend */
+  else nextRep(false)});
 $("sPause").addEventListener("click",function(){if(run){if(run.paused)resume();else pause()}});
 $("sQuit").addEventListener("click",function(){stop()});
 $("tPause").addEventListener("click",function(){if(run){if(run.paused)resume();else pause()}});
@@ -616,19 +636,20 @@ $("vClose").addEventListener("click",function(){if(vsheet.close)vsheet.close();e
 /* ---------- voix ---------- */
 var mic=$("mic"),vstat=$("vstat"),voice=null,voiceOn=false;
 var WORDS={start:"start|starts|starte|startes|starter|star|stars",go:"go|gos|goh|gogo",
-           parti:"c ?est parti|parti|partie|partis|partez"},PAUSE="pause|pauses|pose|poses",STOP="stop|stops|stoppe|stoppes|stopper";
-var PAUSE_RE=new RegExp("^("+PAUSE+")$"),STOP_RE=new RegExp("^("+STOP+")$"),seen={key:null,count:0},lastFire=0;
+           parti:"c ?est parti|parti|partie|partis|partez"},PAUSE="pause|pauses|pose|poses",STOP="stop|stops|stoppe|stoppes|stopper",
+    NEXT="suivant|suivante|suivants|suivantes|next",RESUME="reprendre|reprends|reprend|reprise|continue|continuer";
+var PAUSE_RE=new RegExp("^("+PAUSE+")$"),STOP_RE=new RegExp("^("+STOP+")$"),NEXT_RE=new RegExp("^("+NEXT+")$"),RESUME_RE=new RegExp("^("+RESUME+")$"),seen={key:null,count:0},lastFire=0;
 function clean(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ")}
 function cmdRe(){
   var w=state.word,parts=[];
   ["start","go","parti"].forEach(function(k){if(w===k||w==="both")parts.push(WORDS[k])});
-  parts.push(PAUSE,STOP);
+  parts.push(PAUSE,STOP,NEXT,RESUME);
   return new RegExp("\\b("+parts.join("|")+")\\b","g");
 }
 /* Compte les mots de commande d'une phrase et retient le dernier. */
 function scan(text){
   var t=clean(text),re=cmdRe(),m,n=0,last=null;
-  while((m=re.exec(t))){n++;last=PAUSE_RE.test(m[1])?"pause":(STOP_RE.test(m[1])?"stop":"go")}
+  while((m=re.exec(t))){n++;last=PAUSE_RE.test(m[1])?"pause":STOP_RE.test(m[1])?"stop":NEXT_RE.test(m[1])?"next":RESUME_RE.test(m[1])?"resume":"go"}
   return {n:n,last:last};
 }
 function wordsLabel(){
@@ -637,7 +658,7 @@ function wordsLabel(){
 }
 function selName(){return state.pads[state.sel].name||"le bouton "+(state.sel+1)}
 function listenText(){
-  return "J'écoute. Dis "+wordsLabel()+" pour lancer "+selName()+", « pause » pour suspendre, « stop » pour arrêter.";
+  return "J'écoute. Dis "+wordsLabel()+" pour lancer "+selName()+". Aussi : « pause », « reprendre », « suivant », « stop ».";
 }
 function fire(cmd){
   var now=Date.now();
@@ -645,6 +666,10 @@ function fire(cmd){
   lastFire=now;
   if(cmd==="pause"){
     if(run&&!run.paused){pause();vstat.textContent="Entendu, en pause. Dis "+wordsLabel()+" pour reprendre."}
+  }else if(cmd==="next"){
+    if(run&&run.plan.loops!==1){nextRep(true);chirp();vstat.textContent="Entendu, répétition suivante."}
+  }else if(cmd==="resume"){
+    if(run&&run.paused){resume();chirp();vstat.textContent="Entendu, ça reprend."}
   }else if(cmd==="stop"){
     stop();vstat.textContent="Entendu, arrêté. Dis "+wordsLabel()+" pour relancer.";
   }else if(run&&run.paused&&run.i===state.sel){resume();chirp();vstat.textContent="Entendu, ça reprend."}
