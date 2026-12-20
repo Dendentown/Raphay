@@ -315,7 +315,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=32;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=33;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -517,38 +517,6 @@ function limitFrom(g){
 }
 function offsetOf(g){var pl=run.plan;return Math.floor(g/pl.n)*pl.pass+pl.cum[g%pl.n]}
 function segStart(g){var pl=run.plan;return run.t0+Math.floor(g/pl.n)*pl.pass+pl.cum[g%pl.n]}
-/* Gong : frappe sourde (bruit filtré + coup grave qui descend), puis partiels inharmoniques
-   qui gonflent et s'éteignent lentement, comme un vrai gong. */
-var noiseBuf=null;
-function track(node,end){if(run)run.nodes.push({o:node,t:end})}
-function gongHit(t,vol){
-  if(t<ctx.currentTime-0.02)return;
-  var out=ctx.createGain();out.gain.value=vol;out.connect(ctx.destination);
-  /* frappe */
-  if(!noiseBuf){
-    noiseBuf=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.25),ctx.sampleRate);
-    var d=noiseBuf.getChannelData(0);for(var i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
-  }
-  var nz=ctx.createBufferSource();nz.buffer=noiseBuf;
-  var lp=ctx.createBiquadFilter();lp.type="lowpass";lp.frequency.value=700;
-  var ng=ctx.createGain();ng.gain.value=.55;
-  nz.connect(lp);lp.connect(ng);ng.connect(out);nz.start(t);track(nz,t+.25);
-  /* coup grave : le « tchoum » */
-  var th=ctx.createOscillator(),tg=ctx.createGain();th.type="sine";
-  th.frequency.setValueAtTime(120,t);th.frequency.exponentialRampToValueAtTime(58,t+.25);
-  tg.gain.setValueAtTime(.0001,t);tg.gain.linearRampToValueAtTime(.9,t+.008);tg.gain.exponentialRampToValueAtTime(.0001,t+.7);
-  th.connect(tg);tg.connect(out);th.start(t);th.stop(t+.75);track(th,t+.75);
-  /* corps du gong : partiels qui gonflent puis s'éteignent */
-  [[1,.55,0,3.6],[1.48,.32,.15,3],[2.02,.26,.3,2.6],[2.74,.18,.45,2.2],[3.31,.12,.55,1.8],[4.18,.07,.6,1.4]].forEach(function(q){
-    var o=ctx.createOscillator(),g=ctx.createGain();o.type="sine";
-    var f=98*q[0];o.frequency.setValueAtTime(f*1.012,t);o.frequency.exponentialRampToValueAtTime(f,t+.6);
-    g.gain.setValueAtTime(.0001,t);
-    g.gain.linearRampToValueAtTime(q[1]*.6,t+.012);
-    g.gain.linearRampToValueAtTime(q[1],t+.012+q[2]);          /* gonflement */
-    g.gain.exponentialRampToValueAtTime(.0001,t+q[3]);
-    o.connect(g);g.connect(out);o.start(t);o.stop(t+q[3]+.05);track(o,t+q[3]);
-  });
-}
 /* Cloche douce : la note, plus deux harmoniques discrètes. */
 function bell(t,f,dur,vol){tone(t,f,dur,vol);tone(t,f*2,dur*.5,vol*.12);tone(t,f*2.76,dur*.3,vol*.04)}
 /* Sons de fin, tous graves et doux. Chacun rend sa durée, pour placer la note de fin de programme après. */
@@ -557,7 +525,7 @@ var END_SOUNDS=[
   {id:"dongding",label:"Dong ding",play:function(t){bell(t,262,.9,.78);bell(t+.38,392,1.3,.7);return 1.5}},
   {id:"dingdong",label:"Ding dong ×2",play:function(t){bell(t,392,.5,.65);bell(t+.34,311,.7,.7);bell(t+.85,392,.5,.65);bell(t+1.19,311,1.3,.72);return 2}},
   {id:"carillon",label:"Carillon",play:function(t){bell(t,392,.6,.62);bell(t+.24,330,.6,.62);bell(t+.48,262,1.4,.75);return 1.6}},
-  {id:"gong",label:"Gong",play:function(t){gongHit(t,1);gongHit(t+1.3,.6);return 2.8}},
+  {id:"gong",label:"Gong",play:function(t){tone(t,147,2.4,.85);tone(t,294,1.5,.2);tone(t,440,1,.07);tone(t+.6,147,1.8,.5);return 1.9}},
   {id:"pulse",label:"Pulsation",play:function(t){for(var k=0;k<4;k++)tone(t+k*.3,k%2?330:262,.26,.75);tone(t+1.2,262,1,.8);return 1.9}}
 ];
 function endSound(){for(var i=0;i<END_SOUNDS.length;i++)if(END_SOUNDS[i].id===state.endSound)return END_SOUNDS[i];return END_SOUNDS[0]}
