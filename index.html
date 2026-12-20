@@ -197,6 +197,13 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
   </div>
   <div class="sh-body" style="padding-bottom:calc(18px + env(safe-area-inset-bottom))">
     <div id="wordCards" style="display:contents"></div>
+    <div class="card" id="spkCard">
+      <span class="lbl">Voix qui annonce</span>
+      <div style="display:flex;gap:8px">
+        <select class="inp" id="spk" aria-label="Voix qui annonce" style="flex:1;min-width:0"></select>
+        <button type="button" class="tog" id="spkTest" style="height:auto;flex:none">Écouter</button>
+      </div>
+    </div>
     <div class="card">
       <span class="lbl">Micro</span>
       <p class="vstat" id="vstat">Vérification du micro…</p>
@@ -301,7 +308,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=23;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=24;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -310,7 +317,7 @@ var DEFAULTS={
     {name:"Séries",steps:[{sec:45,reps:1}],loops:5,inf:false,say:false},
     {name:"Effort et repos",steps:[{sec:30,reps:1},{sec:10,reps:1}],loops:8,inf:false,say:false}
   ],
-  sel:0, voice:null
+  sel:0, voice:null, speaker:""
 };
 var state, run=null, ctx=null, wake=null, doneTimer=null, els=[];
 var armed=-1;   /* bouton répété déjà touché une fois : le prochain appui le lance */
@@ -347,6 +354,7 @@ function load(extra){
     });
     if(s.sel>=0&&s.sel<state.pads.length)state.sel=s.sel|0;
     if(s.voice&&typeof s.voice==="object")state.voice=s.voice;
+    if(typeof s.speaker==="string")state.speaker=s.speaker;
   }
 }
 function newPad(i){return {name:"Bouton "+(i+1),steps:[{sec:60,reps:1}],loops:1,inf:false,say:false,manual:false}}
@@ -529,6 +537,41 @@ function where(el){
 var ORD=["première","deuxième","troisième","quatrième","cinquième","sixième","septième","huitième","neuvième","dixième",
   "onzième","douzième","treizième","quatorzième","quinzième","seizième","dix-septième","dix-huitième","dix-neuvième","vingtième"];
 function ordinal(n){return n<=ORD.length?ORD[n-1]:n+"e"}
+/* Voix françaises de l'appareil, les plus naturelles d'abord. */
+function frVoices(){
+  try{
+    var vs=(window.speechSynthesis&&speechSynthesis.getVoices())||[];
+    return vs.filter(function(v){return /^fr/i.test(v.lang)}).sort(function(a,b){return voiceScore(b)-voiceScore(a)});
+  }catch(e){return []}
+}
+function voiceScore(v){
+  var n=(v.name+" "+v.voiceURI).toLowerCase(),s=0;
+  if(/natural|neural|premium|enhanced|wavenet|online|haute/.test(n))s+=4;
+  if(/google/.test(n))s+=2;
+  if(!v.localService)s+=1;
+  if(/fr-fr|fr_fr/i.test(v.lang))s+=1;
+  if(/compact|espeak|robot/.test(n))s-=4;
+  return s;
+}
+function pickVoice(){
+  var vs=frVoices();
+  if(!vs.length)return null;
+  for(var i=0;i<vs.length;i++)if(vs[i].voiceURI===state.speaker)return vs[i];
+  return vs[0];
+}
+function fillVoices(){
+  var sel=$("spk"),vs=frVoices();
+  if(!sel)return;
+  $("spkCard").hidden=!vs.length;
+  var cur=pickVoice();
+  sel.textContent="";
+  vs.forEach(function(v){
+    var o=document.createElement("option");o.value=v.voiceURI;
+    o.textContent=v.name.replace(/^(Microsoft|Google)\s+/,"")+(v.localService?"":" (en ligne)");
+    if(cur&&v.voiceURI===cur.voiceURI)o.selected=true;
+    sel.appendChild(o);
+  });
+}
 var sayTimer=null;
 function hush(){
   if(sayTimer){clearTimeout(sayTimer);sayTimer=null}
@@ -541,7 +584,8 @@ function announce(text,delay){
     try{
       if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
       var u=new SpeechSynthesisUtterance(text);
-      u.lang="fr-FR";u.rate=1;u.volume=1;
+      var v=pickVoice();if(v)u.voice=v;
+      u.lang=v?v.lang:"fr-FR";u.rate=0.95;u.pitch=1;u.volume=1;
       speechSynthesis.cancel();speechSynthesis.speak(u);
     }catch(e){}
   },delay);
@@ -1086,6 +1130,11 @@ function initInstall(){
     $("bannerYes").hidden=true;banner.hidden=false;
   }
 }
+
+try{if(window.speechSynthesis){speechSynthesis.addEventListener("voiceschanged",fillVoices)}}catch(e){}
+$("spk").addEventListener("change",function(){state.speaker=$("spk").value;save()});
+$("spkTest").addEventListener("click",function(){announce("deuxième répétition",0)});
+$("vset").addEventListener("click",fillVoices);
 
 /* ---------- démarrage ---------- */
 function boot(data){
