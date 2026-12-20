@@ -307,7 +307,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=21;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=22;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -370,10 +370,11 @@ function plan(p){
   return {segs:segs,cum:cum,n:segs.length,pass:cum[cum.length-1],loops:p.inf?Infinity:p.loops};
 }
 function summary(p,pl){
-  var rep=p.inf?"sans fin":(p.loops>1?"× "+p.loops:"");
-  var man=(rep&&p.manual?" · manuel":"")+(pl.n>1&&p.stepManual?" · pas à pas":"");
-  if(pl.n===1)return rep?"Répété "+rep+man:"Une fois";
-  return pl.n+" chronos à la suite"+(rep?" · "+rep:"")+man;
+  var t=pl.n+(pl.n>1?" chronos":" chrono");
+  if(p.inf)t+=" · sans fin";else if(p.loops>1)t+=" × "+p.loops;
+  if((p.inf||p.loops>1)&&p.manual)t+=" · manuel";
+  if(pl.n>1&&p.stepManual)t+=" · pas à pas";
+  return t;
 }
 
 /* ---------- pavés ---------- */
