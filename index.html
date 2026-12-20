@@ -237,7 +237,12 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 .s-mid{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
 .s-time{font-family:var(--display);font-weight:700;font-variant-numeric:tabular-nums;line-height:.9;font-size:clamp(96px,36vw,220px)}
 .session.paused .s-time{color:var(--muted)}
-.s-sub{font-size:17px;font-weight:500;color:var(--muted);text-align:center}
+.s-prev,.s-next{font-family:var(--display);font-weight:700;font-variant-numeric:tabular-nums;line-height:1;
+  font-size:clamp(28px,9vw,48px);min-height:1em;transform-origin:center}
+.s-prev{color:var(--muted);opacity:.45}
+.s-next{color:var(--muted);opacity:.8}
+.s-time{transform-origin:center}
+.s-sub{min-height:1.35em;font-size:17px;font-weight:500;color:var(--muted);text-align:center}
 .s-hint{margin:0;text-align:center;font-size:14px;color:var(--muted)}
 .s-legend{margin-bottom:6px!important;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:0;padding:0;list-style:none}
 .s-legend li{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;
@@ -252,11 +257,12 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <div class="session" id="session" hidden>
   <div>
     <div class="s-name" id="sName"></div>
-    <div class="s-count" id="sCount"></div>
   </div>
   <div class="s-chips" id="sChips" aria-hidden="true"></div>
   <div class="s-mid">
+    <div class="s-prev" id="sPrev" aria-hidden="true"></div>
     <div class="s-time" id="sTime"></div>
+    <div class="s-next" id="sNext" aria-hidden="true"></div>
     <div class="s-sub" id="sSub"></div>
   </div>
   <ul class="s-legend" id="sLegend" aria-label="Gestes">
@@ -315,7 +321,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=33;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=35;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -635,6 +641,21 @@ function halt(){
   if(!run)return;
   silence();run=null;dropWake();
 }
+/* Défilement vers le haut : le grand chrono rétrécit en petit au-dessus, le petit du dessous grandit au centre. */
+function slideUp(many){
+  try{
+    var E={ease:"cubic-bezier(.2,.8,.2,1)",d:420},T=$("sTime"),P=$("sPrev"),N=$("sNext");
+    if(!many){T.animate([{transform:"scale(.94)",opacity:.35},{transform:"none",opacity:1}],{duration:260,easing:E.ease});return}
+    var rt=T.getBoundingClientRect(),rp=P.getBoundingClientRect(),rn=N.getBoundingClientRect();
+    var small=(rn.height||rp.height||40)/(rt.height||140);
+    /* le nouveau grand arrive depuis la place du petit du dessous */
+    T.animate([{transform:"translateY("+(rn.top+rn.height/2-(rt.top+rt.height/2))+"px) scale("+small+")",opacity:.8},{transform:"none",opacity:1}],{duration:E.d,easing:E.ease});
+    /* le petit du dessus arrive depuis la place du grand */
+    if(P.textContent)P.animate([{transform:"translateY("+(rt.top+rt.height/2-(rp.top+rp.height/2))+"px) scale("+(1/small)+")",opacity:1},{transform:"none",opacity:.45}],{duration:E.d,easing:E.ease});
+    /* le nouveau petit du dessous monte depuis le bas */
+    if(N.textContent)N.animate([{transform:"translateY(40px)",opacity:0},{transform:"none",opacity:.8}],{duration:E.d,easing:E.ease,delay:80,fill:"backwards"});
+  }catch(e){}
+}
 /* Page de séance : le bouton lancé s'agrandit en plein écran. Répété : un appui passe à la répétition suivante. */
 function openSession(){
   var S=$("session"),pl=run.plan,chips=$("sChips");
@@ -644,7 +665,12 @@ function openSession(){
   if(pl.loops!==1&&isFinite(pl.loops)&&pl.loops<=40)for(var k=1;k<=pl.loops;k++){
     var c=document.createElement("span");c.className="chip";c.textContent=k;chips.appendChild(c);
   }
+  else if(pl.loops!==1){
+    /* sans fin ou plus de 40 tours : une seule case avec le numéro en cours */
+    var one=document.createElement("span");one.className="chip cur";one.dataset.one="1";chips.appendChild(one);
+  }
   run.chipPass=-1;
+  $("sPrev").textContent="";$("sNext").textContent="";
   $("lgNext").hidden=pl.loops===1&&pl.man.indexOf(true)<0;
   if(hideAnim){hideAnim.onfinish=null;hideAnim.cancel();hideAnim=null}
   var was=S.hidden;S.hidden=false;
@@ -744,15 +770,18 @@ function tick(){
   var parts=[];
   if(run.waiting)parts.push("En attente");
   else if(run.paused)parts.push("En pause");
-  if(pl.n>1)parts.push("Chrono "+(w.s+1)+" sur "+pl.n);
   e.sub.textContent=parts.join(" · ");
   {
     var S=$("session");
     S.classList.toggle("paused",run.paused&&!run.waiting);
     S.classList.toggle("waiting",!!run.waiting);
     var seg=w.pass*pl.n+w.s;
-    if(run.lastSeg!==undefined&&run.lastSeg!==seg&&motionOK()){
-      try{$("sTime").animate([{transform:"scale(.94)",opacity:.35},{transform:"none",opacity:1}],{duration:260,easing:"cubic-bezier(.2,.8,.2,1)"})}catch(e){}
+    if(run.lastSeg!==seg){
+      /* petits chronos : celui qui vient de finir au-dessus, le suivant en dessous (programme à plusieurs chronos) */
+      var many=pl.n>1,total=pl.loops*pl.n;
+      $("sPrev").textContent=many&&seg>0?fmt(pl.segs[(seg-1)%pl.n]):"";
+      $("sNext").textContent=many&&seg+1<total?fmt(pl.segs[(seg+1)%pl.n]):"";
+      if(run.lastSeg!==undefined&&motionOK())slideUp(many);
     }
     if(run.lastWaiting&&!run.waiting&&motionOK()){
       try{$("sTime").animate([{transform:"scale(1.05)"},{transform:"none"}],{duration:220,easing:"cubic-bezier(.2,.8,.2,1)"})}catch(e){}
@@ -760,12 +789,12 @@ function tick(){
     run.lastSeg=seg;run.lastWaiting=!!run.waiting;
     S.style.setProperty("--prog",(1-w.rem/w.dur).toFixed(3));
     $("sTime").textContent=fmt(Math.ceil(w.rem));
-    $("sCount").textContent=e.rep.textContent;
     $("sSub").textContent=parts.join(" · ");
     if(run.chipPass!==w.pass){
       run.chipPass=w.pass;
       var cs=$("sChips").children;
-      for(var k=0;k<cs.length;k++)cs[k].className="chip"+(k<w.pass?" done":(k===w.pass?" cur":""));
+      if(cs.length===1&&cs[0].dataset.one){cs[0].textContent=w.pass+1;cs[0].style.width="auto";cs[0].style.padding="0 10px"}
+      else for(var k=0;k<cs.length;k++)cs[k].className="chip"+(k<w.pass?" done":(k===w.pass?" cur":""));
     }
   }
 }
