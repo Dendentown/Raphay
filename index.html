@@ -81,6 +81,11 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 .pad.run .time{color:var(--ink)}
 .pad.paused .time{color:var(--muted)}
 .sub{font-size:13.5px;color:var(--muted);font-weight:500}
+.mid{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:hidden}
+.mini{display:flex;flex-direction:column;gap:1px;font-family:var(--display);font-weight:600;font-variant-numeric:tabular-nums;
+  font-size:clamp(17px,4.8vw,26px);line-height:1.05;color:var(--muted)}
+.mini span:nth-child(2){opacity:.75}.mini span:nth-child(3){opacity:.55}.mini span:nth-child(4){opacity:.4}
+.pad.many .time{font-size:clamp(38px,12vw,88px)}
 .rep{font-family:var(--display);font-weight:700;font-size:21px;line-height:1.1;color:var(--pc);min-height:0}
 .pad-edit{position:absolute;top:8px;right:8px;z-index:1;border:1px solid var(--line);background:var(--bg);
   border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;cursor:pointer}
@@ -321,7 +326,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=35;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=36;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -407,10 +412,13 @@ function build(){
     top.appendChild(name);top.appendChild(repEl);
     var time=document.createElement("div");time.className="time";
     var sub=document.createElement("div");sub.className="sub";
-    main.appendChild(top);main.appendChild(time);main.appendChild(sub);
+    var mid=document.createElement("div");mid.className="mid";
+    var mini=document.createElement("div");mini.className="mini";mini.setAttribute("aria-hidden","true");
+    mid.appendChild(time);mid.appendChild(mini);
+    main.appendChild(top);main.appendChild(mid);main.appendChild(sub);
     var edit=document.createElement("button");edit.type="button";edit.className="pad-edit";edit.textContent="Régler";
     pad.appendChild(main);pad.appendChild(edit);grid.appendChild(pad);
-    els[i]={pad:pad,main:main,name:name,rep:repEl,time:time,sub:sub,edit:edit};
+    els[i]={pad:pad,main:main,name:name,rep:repEl,time:time,mini:mini,sub:sub,edit:edit};
 
     var lpTimer=null,lp=false;
     function clear(){if(lpTimer){clearTimeout(lpTimer);lpTimer=null}}
@@ -452,7 +460,19 @@ function paint(){
     if(!on){
       e.pad.classList.remove("last3");e.rep.textContent="";
       e.main.style.setProperty("--prog",0);
-      if(!e.pad.classList.contains("done")){var pl=plan(p);e.time.textContent=fmt(pl.pass);e.sub.textContent=armed===i?"Prêt":summary(p,pl)}
+      if(!e.pad.classList.contains("done")){
+        /* plusieurs chronos : le premier en grand, les suivants en petit en dessous */
+        var pl=plan(p),many=pl.n>1;
+        e.pad.classList.toggle("many",many);
+        e.time.textContent=fmt(many?pl.segs[0]:pl.pass);
+        e.mini.textContent="";
+        if(many){
+          var rest=pl.segs.slice(1),show=rest.length>4?rest.slice(0,3):rest;
+          show.forEach(function(s){var sp=document.createElement("span");sp.textContent=fmt(s);e.mini.appendChild(sp)});
+          if(rest.length>show.length){var more=document.createElement("span");more.textContent="+"+(rest.length-show.length);e.mini.appendChild(more)}
+        }
+        e.sub.textContent=armed===i?"Prêt":summary(p,pl);
+      }
     }
   });
   $("transport").hidden=!run;paintAdv();
