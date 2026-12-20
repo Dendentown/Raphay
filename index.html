@@ -82,9 +82,7 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 .pad.paused .time{color:var(--muted)}
 .sub{font-size:13.5px;color:var(--muted);font-weight:500}
 .rep{font-family:var(--display);font-weight:700;font-size:21px;line-height:1.1;color:var(--pc);min-height:0}
-.badge{display:none;font-size:12px;font-weight:600;color:var(--pc);text-transform:uppercase;letter-spacing:.06em}
-.pad.sel .badge{display:block}
-.pad-edit{position:absolute;top:8px;right:8px;z-index:1;border:1px solid var(--line);background:var(--bg);
+.pad.sel .pad-edit{position:absolute;top:8px;right:8px;z-index:1;border:1px solid var(--line);background:var(--bg);
   border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;cursor:pointer}
 </style>
 <main class="grid" id="grid"></main>
@@ -223,6 +221,15 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 .session.paused .s-time{color:var(--muted)}
 .s-sub{font-size:17px;font-weight:500;color:var(--muted);text-align:center}
 .s-hint{margin:0;text-align:center;font-size:14px;color:var(--muted)}
+.s-legend{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:0;padding:0;list-style:none}
+.s-legend li{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:10px 6px;font-size:12.5px;font-weight:500;color:var(--muted);text-align:center}
+.s-legend li[hidden]{display:none}
+.s-legend i{display:flex;gap:3px;align-items:center;height:10px}
+.s-legend i::before,.s-legend i.two::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--pc)}
+.s-legend i.long::before{width:26px;border-radius:5px}
+.s-legend span{display:flex;flex-direction:column;gap:1px}
+.s-legend b{color:var(--ink);font-weight:600;font-size:14px}
 .s-ctl{display:flex;gap:10px}
 .s-ctl button{flex:1 1 0;min-width:0;height:52px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:14px 10px;font-weight:600;cursor:pointer}
 </style>
@@ -236,6 +243,11 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
     <div class="s-time" id="sTime"></div>
     <div class="s-sub" id="sSub"></div>
   </div>
+  <ul class="s-legend" id="sLegend" aria-label="Gestes">
+    <li id="lgNext"><i class="one"></i><span>1 appui<b>Suivant</b></span></li>
+    <li><i class="two"></i><span>2 appuis<b>Pause</b></span></li>
+    <li><i class="long"></i><span>Appui long<b>Arrêter</b></span></li>
+  </ul>
   <div class="s-ctl" id="sCtl">
     <button type="button" id="sPause">Pause</button>
     <button type="button" id="sQuit">Arrêter</button>
@@ -257,6 +269,10 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
         <span class="lbl">Chronos</span>
         <div class="steps" id="steps"></div>
         <button type="button" class="more" id="fAdd">+ Ajouter un chrono</button>
+        <div id="stepOpts" class="modes" role="radiogroup" aria-label="Passage au chrono suivant" style="margin-top:10px">
+          <label><input type="radio" name="stepadv" id="fStepAuto">Enchaîner</label>
+          <label><input type="radio" name="stepadv" id="fStepManual">Pas à pas</label>
+        </div>
       </div>
       <div class="card">
         <span class="lbl">Répétitions</span>
@@ -291,7 +307,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=15;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=20;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -325,7 +341,7 @@ function load(extra){
         p.steps.slice(0,MAXSTEPS).forEach(function(x){
           if(x&&x.sec>=1&&x.sec<=MAXSEC)st.push({sec:Math.round(x.sec),reps:(x.reps>=1&&x.reps<=99)?Math.round(x.reps):1});
         });
-        d.say=!!p.say;d.manual=!!p.manual;
+        d.say=!!p.say;d.manual=!!p.manual;d.stepManual=!!p.stepManual;
         if(st.length){d.steps=st;d.loops=(p.loops>=1&&p.loops<=999)?Math.round(p.loops):1;d.inf=!!p.inf}
       }else if(p.sec>=1&&p.sec<=MAXSEC){
         /* ancien format : un seul chrono, mode une fois ou répété */
@@ -355,7 +371,7 @@ function plan(p){
 }
 function summary(p,pl){
   var rep=p.inf?"sans fin":(p.loops>1?"× "+p.loops:"");
-  var man=rep&&p.manual?" · manuel":"";
+  var man=(rep&&p.manual?" · manuel":"")+(pl.n>1&&p.stepManual?" · pas à pas":"");
   if(pl.n===1)return rep?"Répété "+rep+man:"Une fois";
   return pl.n+" chronos à la suite"+(rep?" · "+rep:"")+man;
 }
@@ -370,9 +386,8 @@ function build(){
     var main=document.createElement("button");main.type="button";main.className="pad-main";
     var top=document.createElement("div");
     var name=document.createElement("div");name.className="name";
-    var badge=document.createElement("div");badge.className="badge";badge.textContent="Cible de la voix";
     var repEl=document.createElement("div");repEl.className="rep";
-    top.appendChild(name);top.appendChild(repEl);top.appendChild(badge);
+    top.appendChild(name);top.appendChild(repEl);
     var time=document.createElement("div");time.className="time";
     var sub=document.createElement("div");sub.className="sub";
     main.appendChild(top);main.appendChild(time);main.appendChild(sub);
@@ -481,6 +496,14 @@ function chirp(){
     o.start(t+n[1]);o.stop(t+n[1]+0.17);
   });
 }
+/* Dernier segment qu'on peut enchaîner à partir de g, avant d'attendre un mot ou un appui. */
+function limitFrom(g){
+  var n=run.plan.n;
+  if(run.stepManual)return g;
+  if(run.manual)return (Math.floor(g/n)+1)*n-1;
+  return Infinity;
+}
+function offsetOf(g){var pl=run.plan;return Math.floor(g/pl.n)*pl.pass+pl.cum[g%pl.n]}
 function segStart(g){var pl=run.plan;return run.t0+Math.floor(g/pl.n)*pl.pass+pl.cum[g%pl.n]}
 function scheduleSeg(g){
   var pl=run.plan,dur=pl.segs[g%pl.n],end=segStart(g)+dur;
@@ -491,7 +514,7 @@ function scheduleSeg(g){
 }
 function schedule(){
   var pl=run.plan,total=pl.loops*pl.n,now=ctx.currentTime;
-  if(run.manual)total=Math.min(total,(run.cur+1)*pl.n);
+  total=Math.min(total,run.limit+1);
   var ahead=total<=150?Infinity:now+120;
   while(run.next<total&&segStart(run.next)<ahead){scheduleSeg(run.next);run.next++}
   if(run.nodes.length>400)run.nodes=run.nodes.filter(function(x){return x.t>now});
@@ -529,7 +552,7 @@ function announce(text,delay){
   },delay);
 }
 function halt(){
-  $("session").hidden=true;
+  hideSession();
   if(!run)return;
   silence();run=null;dropWake();
 }
@@ -543,17 +566,28 @@ function openSession(){
     var c=document.createElement("span");c.className="chip";c.textContent=k;chips.appendChild(c);
   }
   run.chipPass=-1;
+  $("lgNext").hidden=pl.loops===1&&!run.stepManual;
+  if(hideAnim){hideAnim.onfinish=null;hideAnim.cancel();hideAnim=null}
   var was=S.hidden;S.hidden=false;
-  /* le pavé se déploie jusqu'à remplir l'écran */
+  /* fondu avec léger zoom : la page arrive au premier plan, la grille recule */
+  if(was&&motionOK()){
+    try{
+      S.animate([{opacity:0,transform:"scale(1.03)"},{opacity:1,transform:"none"}],{duration:240,easing:"cubic-bezier(.2,.8,.2,1)"});
+      $("grid").animate([{transform:"none",opacity:1},{transform:"scale(.97)",opacity:.6}],{duration:240,easing:"cubic-bezier(.2,.8,.2,1)"});
+    }catch(e){}
+  }
+}
+var hideAnim=null;
+function motionOK(){try{return !!document.body.animate&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches}catch(e){return false}}
+function hideSession(){
+  var S=$("session");
+  if(S.hidden||hideAnim)return;
+  if(!motionOK()){S.hidden=true;return}
   try{
-    if(was&&S.animate&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
-      var r=els[run.i].pad.getBoundingClientRect(),W=window.innerWidth,H=window.innerHeight;
-      S.animate([
-        {clipPath:"inset("+r.top+"px "+(W-r.right)+"px "+(H-r.bottom)+"px "+r.left+"px round 18px)"},
-        {clipPath:"inset(0px 0px 0px 0px round 0px)"}
-      ],{duration:380,easing:"ease-in-out"});
-    }
-  }catch(e){}
+    hideAnim=S.animate([{opacity:1,transform:"none"},{opacity:0,transform:"scale(.985)"}],{duration:180,easing:"ease-in"});
+    hideAnim.onfinish=function(){hideAnim=null;S.hidden=true};
+    $("grid").animate([{transform:"scale(.97)",opacity:.6},{transform:"none",opacity:1}],{duration:220,easing:"cubic-bezier(.2,.8,.2,1)"});
+  }catch(e){hideAnim=null;S.hidden=true}
 }
 function nextRep(skip){
   if(!run)return;
@@ -562,7 +596,7 @@ function nextRep(skip){
   var pl=run.plan,el=run.paused?run.elapsed:Math.max(0,ctx.currentTime-run.t0),target=where(el).pass+1;
   silence();
   if(target>=pl.loops){if(state.pads[run.i].say)announce("c'est fini",300);finish();return}
-  run.elapsed=target*pl.pass;run.cur=target;run.paused=false;
+  run.elapsed=target*pl.pass;run.limit=limitFrom(target*pl.n);run.paused=false;run.waiting=false;
   run.t0=ctx.currentTime+0.05-run.elapsed;run.next=target*pl.n;
   schedule();paint();tick();askWake();
 }
@@ -577,7 +611,8 @@ function start(i){
   var p=state.pads[i],pl=plan(p);
   /* manual : chaque répétition attend un mot ou un appui ; cur : répétition en cours ; said : dernière annoncée */
   run={i:i,plan:pl,t0:ctx.currentTime+0.08,next:0,nodes:[],paused:false,elapsed:0,
-       manual:!!p.manual&&pl.loops!==1,cur:0,waiting:false,said:-1};
+       manual:!!p.manual&&pl.loops!==1,stepManual:!!p.stepManual&&pl.n>1,limit:0,waiting:false,said:-1};
+  run.limit=limitFrom(0);
   openSession();
   schedule();paint();tick();askWake();
 }
@@ -593,7 +628,7 @@ function pause(){
 function resume(){
   if(!run||!run.paused)return;
   if(!ensureCtx())return;
-  if(run.waiting){run.waiting=false;run.cur++}
+  if(run.waiting){var ww=where(run.elapsed);run.waiting=false;run.limit=limitFrom(ww.pass*run.plan.n+ww.s)}
   var w=where(run.elapsed);
   run.t0=ctx.currentTime+0.05-run.elapsed;
   run.next=w.pass*run.plan.n+w.s;
@@ -602,7 +637,7 @@ function resume(){
 }
 function finish(){
   var e=els[run.i];
-  run=null;dropWake();$("session").hidden=true;
+  run=null;dropWake();hideSession();
   e.pad.classList.add("done");paint();
   e.time.textContent="0:00";e.sub.textContent="Terminé";
   doneTimer=setTimeout(function(){clearDone();paint()},2000);
@@ -613,9 +648,9 @@ function tick(){
   if(run.paused)el=run.elapsed;else{schedule();el=Math.max(0,ctx.currentTime-run.t0)}
   var w=where(el);
   if(w.pass>=pl.loops){if(rep&&p.say)announce("c'est fini",900);finish();return}
-  if(!run.paused&&run.manual&&w.pass>run.cur){
-    /* fin d'une répétition en manuel : on attend le mot ou l'appui, le son final continue */
-    run.elapsed=(run.cur+1)*pl.pass;run.paused=true;run.waiting=true;run.nodes=[];
+  if(!run.paused&&w.pass*pl.n+w.s>run.limit){
+    /* fin d'un chrono ou d'une répétition en manuel : on attend le mot ou l'appui, le son final continue */
+    run.elapsed=offsetOf(run.limit+1);run.paused=true;run.waiting=true;run.nodes=[];
     w=where(run.elapsed);paint();
   }
   if(!run.paused&&rep&&p.say&&run.said!==w.pass){
@@ -630,7 +665,7 @@ function tick(){
   var parts=[];
   if(run.waiting)parts.push("En attente");
   else if(run.paused)parts.push("En pause");
-  if(pl.n>1&&!run.waiting)parts.push("Chrono "+(w.s+1)+" sur "+pl.n);
+  if(pl.n>1)parts.push("Chrono "+(w.s+1)+" sur "+pl.n);
   e.sub.textContent=parts.join(" · ");
   {
     var S=$("session");
@@ -649,9 +684,33 @@ function tick(){
 }
 setInterval(tick,100);
 
-$("session").addEventListener("click",function(ev){if($("sCtl").contains(ev.target)||!run)return;
-  if(run.plan.loops===1){if(run.paused)resume();else pause()}   /* une fois : l'appui met en pause ou reprend */
-  else nextRep(false)});
+/* Gestes sur la page du chrono : un appui = suivant (ou lancer quand ça attend),
+   deux appuis rapides = pause ou reprise, appui long = arrêt. */
+(function(){
+  var S=$("session"),lpT=null,lpDone=false,tapT=null;
+  function inCtl(t){return $("sCtl").contains(t)}
+  S.addEventListener("pointerdown",function(ev){
+    if(inCtl(ev.target)||!run)return;
+    lpDone=false;clearTimeout(lpT);
+    lpT=setTimeout(function(){
+      lpT=null;lpDone=true;clearTimeout(tapT);tapT=null;
+      try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
+      stop();
+    },700);
+  });
+  ["pointerup","pointercancel","pointerleave"].forEach(function(t){S.addEventListener(t,function(){clearTimeout(lpT);lpT=null})});
+  S.addEventListener("contextmenu",function(e){e.preventDefault()});
+  S.addEventListener("click",function(ev){
+    if(inCtl(ev.target)||!run)return;
+    if(lpDone){lpDone=false;return}
+    if(tapT){clearTimeout(tapT);tapT=null;if(run){if(run.paused&&!run.waiting)resume();else if(!run.paused)pause()}return}
+    tapT=setTimeout(function(){
+      tapT=null;if(!run)return;
+      if(run.waiting||run.paused)resume();
+      else if(run.plan.loops!==1)nextRep(false);
+    },280);
+  });
+})();
 $("sPause").addEventListener("click",function(){if(run){if(run.paused)resume();else pause()}});
 $("sQuit").addEventListener("click",function(){stop()});
 $("tPause").addEventListener("click",function(){if(run){if(run.paused)resume();else pause()}});
@@ -700,6 +759,7 @@ function renum(){
     rm.hidden=rows.length===1;rm.setAttribute("aria-label","Retirer le chrono "+(i+1));
   }
   $("fAdd").hidden=rows.length>=MAXSTEPS;
+  syncStep();
 }
 function openSheet(i){
   editing=i;var p=state.pads[i];
@@ -711,6 +771,7 @@ function openSheet(i){
   p.steps.forEach(addRow);
   $("fLoops").value=p.loops;$("fInf").checked=p.inf;$("fSay").checked=!!p.say;
   $("fManual").checked=!!p.manual;$("fAuto").checked=!p.manual;syncRep();
+  $("fStepManual").checked=!!p.stepManual;$("fStepAuto").checked=!p.stepManual;syncStep();
   $("fErr").textContent="";
   if(sheet.showModal)sheet.showModal();else sheet.setAttribute("open","");
 }
@@ -720,6 +781,12 @@ function syncRep(){
   $("fLoops").disabled=inf;$("fLess").disabled=inf||n<=1;$("fMore").disabled=inf||n>=999;
   $("repOpts").hidden=!(inf||n>1);
 }
+function syncStep(){
+  var rows=$("steps").children,n=0;
+  for(var i=0;i<rows.length;i++){var r=parseInt(rows[i].querySelectorAll("input")[2].value,10);n+=r>0?r:1}
+  $("stepOpts").hidden=n<2;
+}
+$("steps").addEventListener("input",syncStep);
 function bump(d){var n=(parseInt($("fLoops").value,10)||1)+d;$("fLoops").value=Math.max(1,Math.min(999,n));syncRep()}
 $("fLess").addEventListener("click",function(){bump(-1)});
 $("fMore").addEventListener("click",function(){bump(1)});
@@ -749,7 +816,7 @@ $("form").addEventListener("submit",function(ev){
   if(run&&run.i===editing)stop();
   var p=state.pads[editing];
   p.name=$("fName").value.trim().slice(0,24);p.steps=steps;
-  if(loops>=1&&loops<=999)p.loops=loops;p.inf=inf;p.say=$("fSay").checked;p.manual=$("fManual").checked;
+  if(loops>=1&&loops<=999)p.loops=loops;p.inf=inf;p.say=$("fSay").checked;p.manual=$("fManual").checked;p.stepManual=$("fStepManual").checked;
   save();paint();closeSheet();
 });
 
@@ -763,7 +830,7 @@ $("adv").addEventListener("click",function(){
   p.manual=!p.manual;save();
   if(run&&run.i===state.sel&&run.plan.loops!==1){
     run.manual=p.manual;
-    if(!run.paused)run.cur=where(Math.max(0,ctx.currentTime-run.t0)).pass;
+    if(!run.waiting){var w=where(run.paused?run.elapsed:Math.max(0,ctx.currentTime-run.t0));run.limit=limitFrom(w.pass*run.plan.n+w.s)}
   }
   paint();
 });
@@ -861,7 +928,7 @@ function fire(cmd){
   if(cmd==="pause"){
     if(run&&!run.paused){pause();vstat.textContent="Entendu, en pause. Dis "+wordsLabel()+" pour reprendre."}
   }else if(cmd==="next"){
-    if(run&&run.plan.loops!==1){nextRep(true);chirp();vstat.textContent="Entendu, répétition suivante."}
+    if(run&&(run.plan.loops!==1||run.waiting)){nextRep(true);chirp();vstat.textContent="Entendu, répétition suivante."}
   }else if(cmd==="resume"){
     if(run&&run.paused){resume();chirp();vstat.textContent="Entendu, ça reprend."}
   }else if(cmd==="stop"){
