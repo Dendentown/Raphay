@@ -330,7 +330,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=40;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=41;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -827,9 +827,11 @@ function tick(){
     if(run.lastSeg!==seg){
       /* petits chronos : celui qui vient de finir au-dessus, le suivant en dessous (programme à plusieurs chronos) */
       var many=pl.n>1,total=pl.loops*pl.n;
-      $("sPrev").textContent=many&&seg>0?fmt(pl.segs[(seg-1)%pl.n]):"";
-      $("sNext").textContent=many&&seg+1<total?fmt(pl.segs[(seg+1)%pl.n]):"";
-      if(run.lastSeg!==undefined&&motionOK())slideUp(many);
+      /* seulement les chronos de la répétition en cours : chaque répétition repart à zéro */
+      var s=seg%pl.n;
+      $("sPrev").textContent=many&&s>0?fmt(pl.segs[s-1]):"";
+      $("sNext").textContent=many&&s+1<pl.n?fmt(pl.segs[s+1]):"";
+      if(run.lastSeg!==undefined&&motionOK())slideUp(many&&s>0);   /* nouvelle répétition : simple apparition */
     }
     if(run.lastWaiting&&!run.waiting&&motionOK()){
       try{$("sTime").animate([{transform:"scale(1.05)"},{transform:"none"}],{duration:220,easing:"cubic-bezier(.2,.8,.2,1)"})}catch(e){}
