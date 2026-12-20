@@ -82,7 +82,7 @@ claude-header,.top{display:flex;align-items:center;gap:12px;min-height:36px}
 .pad.paused .time{color:var(--muted)}
 .sub{font-size:13.5px;color:var(--muted);font-weight:500}
 .rep{font-family:var(--display);font-weight:700;font-size:21px;line-height:1.1;color:var(--pc);min-height:0}
-.pad.sel .pad-edit{position:absolute;top:8px;right:8px;z-index:1;border:1px solid var(--line);background:var(--bg);
+.pad-edit{position:absolute;top:8px;right:8px;z-index:1;border:1px solid var(--line);background:var(--bg);
   border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;cursor:pointer}
 </style>
 <main class="grid" id="grid"></main>
@@ -140,7 +140,11 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 .inp{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:17px;font-weight:500}
 .inp:focus{outline:2px solid var(--pc,var(--ink));outline-offset:0;border-color:transparent}
 .steps{display:flex;flex-direction:column;gap:8px}
-.step{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px}
+.smode{flex:1 0 100%;display:grid;grid-template-columns:1fr 1fr;gap:3px;background:var(--bg);border-radius:10px;padding:3px}
+.smode button{border:0;border-radius:8px;background:transparent;padding:7px;font-weight:600;font-size:13.5px;color:var(--muted);cursor:pointer}
+.smode button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.step:has(.smode [data-v="1"][aria-pressed="true"]) .smode button[aria-pressed="true"]{background:var(--pc,var(--ink));color:var(--surface)}
+.step{flex-wrap:wrap;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px}
 .step .num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--pc,var(--ink));color:var(--surface);
   display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:15px}
 .dur{display:flex;align-items:center;gap:2px;flex:1;min-width:0}
@@ -270,10 +274,6 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
         <span class="lbl">Chronos</span>
         <div class="steps" id="steps"></div>
         <button type="button" class="more" id="fAdd">+ Ajouter un chrono</button>
-        <div id="stepOpts" class="modes" role="radiogroup" aria-label="Passage au chrono suivant" style="margin-top:10px">
-          <label><input type="radio" name="stepadv" id="fStepAuto">Enchaîner</label>
-          <label><input type="radio" name="stepadv" id="fStepManual">Pas à pas</label>
-        </div>
       </div>
       <div class="card">
         <span class="lbl">Répétitions</span>
@@ -308,7 +308,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=25;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=26;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -340,9 +340,10 @@ function load(extra){
       if(Array.isArray(p.steps)){
         var st=[];
         p.steps.slice(0,MAXSTEPS).forEach(function(x){
-          if(x&&x.sec>=1&&x.sec<=MAXSEC)st.push({sec:Math.round(x.sec),reps:(x.reps>=1&&x.reps<=99)?Math.round(x.reps):1});
+          if(x&&x.sec>=1&&x.sec<=MAXSEC)st.push({sec:Math.round(x.sec),reps:(x.reps>=1&&x.reps<=99)?Math.round(x.reps):1,
+            manual:!!(x.manual||p.stepManual)});   /* ancien « pas à pas » : tous les chronos en manuel */
         });
-        d.say=!!p.say;d.manual=!!p.manual;d.stepManual=!!p.stepManual;
+        d.say=!!p.say;d.manual=!!p.manual;
         if(st.length){d.steps=st;d.loops=(p.loops>=1&&p.loops<=999)?Math.round(p.loops):1;d.inf=!!p.inf}
       }else if(p.sec>=1&&p.sec<=MAXSEC){
         /* ancien format : un seul chrono, mode une fois ou répété */
@@ -367,15 +368,16 @@ function fmt(sec){
   return h?h+":"+(m<10?"0":"")+m+":"+ss:m+":"+ss;
 }
 function plan(p){
-  var segs=[],cum=[0];
-  p.steps.forEach(function(s){for(var r=0;r<s.reps;r++){segs.push(s.sec);cum.push(cum[cum.length-1]+s.sec)}});
-  return {segs:segs,cum:cum,n:segs.length,pass:cum[cum.length-1],loops:p.inf?Infinity:p.loops};
+  var segs=[],cum=[0],man=[];
+  p.steps.forEach(function(s){for(var r=0;r<s.reps;r++){segs.push(s.sec);man.push(!!s.manual);cum.push(cum[cum.length-1]+s.sec)}});
+  return {segs:segs,cum:cum,man:man,n:segs.length,pass:cum[cum.length-1],loops:p.inf?Infinity:p.loops};
 }
 function summary(p,pl){
   var t=pl.n+(pl.n>1?" chronos":" chrono");
   if(p.inf)t+=" · sans fin";else if(p.loops>1)t+=" × "+p.loops;
   if((p.inf||p.loops>1)&&p.manual)t+=" · manuel";
-  if(pl.n>1&&p.stepManual)t+=" · pas à pas";
+  var k=p.steps.filter(function(s){return s.manual}).length;
+  if(k)t+=k===p.steps.length?" · chronos manuels":" · "+k+(k>1?" chronos manuels":" chrono manuel");
   return t;
 }
 
@@ -501,9 +503,10 @@ function chirp(){
 }
 /* Dernier segment qu'on peut enchaîner à partir de g, avant d'attendre un mot ou un appui. */
 function limitFrom(g){
-  var n=run.plan.n;
-  if(run.stepManual)return g;
-  if(run.manual)return (Math.floor(g/n)+1)*n-1;
+  var pl=run.plan,n=pl.n;
+  for(var h=g+1;h<=g+n;h++){
+    if((run.manual&&h%n===0)||pl.man[h%n])return h-1;
+  }
   return Infinity;
 }
 function offsetOf(g){var pl=run.plan;return Math.floor(g/pl.n)*pl.pass+pl.cum[g%pl.n]}
@@ -624,7 +627,7 @@ function openSession(){
     var c=document.createElement("span");c.className="chip";c.textContent=k;chips.appendChild(c);
   }
   run.chipPass=-1;
-  $("lgNext").hidden=pl.loops===1&&!run.stepManual;
+  $("lgNext").hidden=pl.loops===1&&pl.man.indexOf(true)<0;
   if(hideAnim){hideAnim.onfinish=null;hideAnim.cancel();hideAnim=null}
   var was=S.hidden;S.hidden=false;
   /* fondu avec léger zoom : la page arrive au premier plan, la grille recule */
@@ -669,7 +672,7 @@ function start(i){
   var p=state.pads[i],pl=plan(p);
   /* manual : chaque répétition attend un mot ou un appui ; cur : répétition en cours ; said : dernière annoncée */
   run={i:i,plan:pl,t0:ctx.currentTime+0.08,next:0,nodes:[],paused:false,elapsed:0,
-       manual:!!p.manual&&pl.loops!==1,stepManual:!!p.stepManual&&pl.n>1,limit:0,waiting:false,said:-1};
+       manual:!!p.manual&&pl.loops!==1,limit:0,waiting:false,said:-1};
   run.limit=limitFrom(0);
   openSession();
   schedule();paint();tick();askWake();
@@ -801,20 +804,31 @@ function addRow(st){
   var x=document.createElement("b");x.textContent="×";t.appendChild(x);
   t.appendChild(unit(numIn("st"+k+"r",1,99,st.reps,"Nombre de fois"),"fois"));
   row.appendChild(t);
+  var mode=document.createElement("div");mode.className="smode";mode.setAttribute("role","group");
+  [["0","Auto"],["1","Manuel"]].forEach(function(o){
+    var b=document.createElement("button");b.type="button";b.dataset.v=o[0];b.textContent=o[1];
+    b.addEventListener("click",function(){row.dataset.manual=o[0];paintMode()});
+    mode.appendChild(b);
+  });
+  function paintMode(){
+    mode.querySelectorAll("button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.v===row.dataset.manual?"true":"false")});
+  }
+  row.dataset.manual=st.manual?"1":"0";paintMode();
   var rm=document.createElement("button");rm.type="button";rm.className="rm";rm.textContent="✕";
   rm.addEventListener("click",function(){row.remove();renum()});
   row.appendChild(rm);
+  row.appendChild(mode);
   $("steps").appendChild(row);renum();
 }
 function renum(){
   var rows=$("steps").children;
   for(var i=0;i<rows.length;i++){
     rows[i].querySelector(".num").textContent=i+1;
+    rows[i].querySelector(".smode").setAttribute("aria-label","Démarrage du chrono "+(i+1));
     var rm=rows[i].querySelector(".rm");
     rm.hidden=rows.length===1;rm.setAttribute("aria-label","Retirer le chrono "+(i+1));
   }
   $("fAdd").hidden=rows.length>=MAXSTEPS;
-  syncStep();
 }
 function openSheet(i){
   editing=i;var p=state.pads[i];
@@ -826,7 +840,6 @@ function openSheet(i){
   p.steps.forEach(addRow);
   $("fLoops").value=p.loops;$("fInf").checked=p.inf;$("fSay").checked=!!p.say;
   $("fManual").checked=!!p.manual;$("fAuto").checked=!p.manual;syncRep();
-  $("fStepManual").checked=!!p.stepManual;$("fStepAuto").checked=!p.stepManual;syncStep();
   $("fErr").textContent="";
   if(sheet.showModal)sheet.showModal();else sheet.setAttribute("open","");
 }
@@ -836,12 +849,6 @@ function syncRep(){
   $("fLoops").disabled=inf;$("fLess").disabled=inf||n<=1;$("fMore").disabled=inf||n>=999;
   $("repOpts").hidden=!(inf||n>1);
 }
-function syncStep(){
-  var rows=$("steps").children,n=0;
-  for(var i=0;i<rows.length;i++){var r=parseInt(rows[i].querySelectorAll("input")[2].value,10);n+=r>0?r:1}
-  $("stepOpts").hidden=n<2;
-}
-$("steps").addEventListener("input",syncStep);
 function bump(d){var n=(parseInt($("fLoops").value,10)||1)+d;$("fLoops").value=Math.max(1,Math.min(999,n));syncRep()}
 $("fLess").addEventListener("click",function(){bump(-1)});
 $("fMore").addEventListener("click",function(){bump(1)});
@@ -863,7 +870,7 @@ $("form").addEventListener("submit",function(ev){
     if(m<0||s<0||sec<1){err.textContent="Chrono "+(i+1)+" : mets une durée d'au moins 1 seconde.";return}
     if(sec>MAXSEC){err.textContent="Chrono "+(i+1)+" : la durée maximale est de 180 minutes.";return}
     if(r<1||r>99){err.textContent="Chrono "+(i+1)+" : choisis entre 1 et 99 fois.";return}
-    steps.push({sec:sec,reps:r});count+=r;
+    steps.push({sec:sec,reps:r,manual:rows[i].dataset.manual==="1"});count+=r;
   }
   if(count>300){err.textContent="Le programme est trop long. Réduis le nombre de fois.";return}
   var inf=$("fInf").checked,loops=parseInt($("fLoops").value,10)||0;
@@ -871,7 +878,7 @@ $("form").addEventListener("submit",function(ev){
   if(run&&run.i===editing)stop();
   var p=state.pads[editing];
   p.name=$("fName").value.trim().slice(0,24);p.steps=steps;
-  if(loops>=1&&loops<=999)p.loops=loops;p.inf=inf;p.say=$("fSay").checked;p.manual=$("fManual").checked;p.stepManual=$("fStepManual").checked;
+  if(loops>=1&&loops<=999)p.loops=loops;p.inf=inf;p.say=$("fSay").checked;p.manual=$("fManual").checked;
   save();paint();closeSheet();
 });
 
