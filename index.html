@@ -330,7 +330,7 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=39;   /* à augmenter à chaque mise à jour, affiché en haut */
+var VERSION=40;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
@@ -536,6 +536,14 @@ function tone(t,freq,dur,vol){
   if(run)run.nodes.push({o:o,t:t+dur});   /* sans séance : écoute d'essai dans les réglages */
 }
 /* Petit signal montant : la voix a été comprise, le chrono part. */
+/* Petits sons de passage, joués quand on avance soi-même (appui ou voix).
+   chrono : un « toc » doux ; répétition : trois notes qui montent. */
+function sfx(kind){
+  if(!ctx)return;
+  var t=ctx.currentTime+0.06;
+  if(kind==="rep"){tone(t,262,.16,.5);tone(t+.09,330,.16,.5);tone(t+.18,392,.32,.55)}
+  else{tone(t,587,.13,.45);tone(t,294,.2,.35)}
+}
 function chirp(){
   if(!ctx)return;
   var t=ctx.currentTime+0.02;
@@ -738,6 +746,7 @@ function nextRep(skip){
   silence();
   if(target>=pl.loops){if(state.pads[run.i].say)announce(phrase("end"),300);finish();return}
   run.elapsed=target*pl.pass;run.limit=limitFrom(target*pl.n);run.paused=false;run.waiting=false;
+  sfx("rep");
   run.t0=ctx.currentTime+0.05-run.elapsed;run.floor=run.elapsed;run.next=target*pl.n;
   schedule();paint();tick();askWake();
 }
@@ -769,7 +778,10 @@ function pause(){
 function resume(){
   if(!run||!run.paused)return;
   if(!ensureCtx())return;
-  if(run.waiting){var ww=where(run.elapsed);run.waiting=false;run.limit=limitFrom(ww.pass*run.plan.n+ww.s)}
+  if(run.waiting){
+    var ww=where(run.elapsed);run.waiting=false;run.limit=limitFrom(ww.pass*run.plan.n+ww.s);
+    sfx(ww.s===0&&ww.pass>0?"rep":"chrono");   /* on lance soi-même le chrono ou la répétition qui attendait */
+  }
   var w=where(run.elapsed);
   run.t0=ctx.currentTime+0.05-run.elapsed;run.floor=run.elapsed;
   run.next=w.pass*run.plan.n+w.s;
@@ -1073,12 +1085,12 @@ function fire(cmd){
   if(cmd==="pause"){
     if(run&&!run.paused){pause();vstat.textContent="Entendu, en pause. Dis "+wordsLabel()+" pour reprendre."}
   }else if(cmd==="next"){
-    if(run&&(run.plan.loops!==1||run.waiting)){nextRep(true);chirp();vstat.textContent="Entendu, répétition suivante."}
+    if(run&&(run.plan.loops!==1||run.waiting)){nextRep(true);vstat.textContent="Entendu, au suivant."}
   }else if(cmd==="resume"){
-    if(run&&run.paused){resume();chirp();vstat.textContent="Entendu, ça reprend."}
+    if(run&&run.paused){var wt2=run.waiting;resume();if(!wt2)chirp();vstat.textContent="Entendu, ça reprend."}
   }else if(cmd==="stop"){
     stop();vstat.textContent="Entendu, arrêté. Dis "+wordsLabel()+" pour relancer.";
-  }else if(run&&run.paused&&run.i===state.sel){resume();chirp();vstat.textContent="Entendu, ça reprend."}
+  }else if(run&&run.paused&&run.i===state.sel){var wt=run.waiting;resume();if(!wt)chirp();vstat.textContent="Entendu, ça reprend."}
   else{start(state.sel);chirp();vstat.textContent="Entendu, "+selName()+" est lancé."}
 }
 /* texts : les lectures possibles de la même phrase ; key : identifiant de la phrase en cours. */
