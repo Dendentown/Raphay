@@ -330,8 +330,10 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 <script>
 (function(){
 "use strict";
-var VERSION=41;   /* à augmenter à chaque mise à jour, affiché en haut */
-var KEY="quatre-chronos-v1", MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
+var DEV=/[?&]dev\b/.test(location.search);
+if (top === self && /[?&]dev\b/.test(location.search) && /^http/.test(location.protocol)) location.replace('/Repbot/dev/raphay/');
+var VERSION=42;   /* à augmenter à chaque mise à jour, affiché en haut */
+var KEY="quatre-chronos-v1"+(DEV?"-dev":""), MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
     {name:"Court",steps:[{sec:30,reps:1}],loops:1,inf:false,say:false},
@@ -788,6 +790,18 @@ function resume(){
   run.paused=false;
   schedule();paint();tick();askWake();
 }
+/* DEV : un bouton saute à 4 secondes de la fin du chrono en cours, pour essayer les sons et les enchaînements */
+function devSkip(){
+  var b=document.createElement("button");b.type="button";b.textContent="▸▸ 4 s";
+  b.style.cssText="position:absolute;right:14px;top:14px;z-index:9;border:0;border-radius:99px;padding:10px 16px;font:700 15px system-ui;background:#D83020;color:#fff";
+  ["pointerdown","pointerup","click","touchstart"].forEach(function(t){b.addEventListener(t,function(e){e.stopPropagation()})});
+  b.addEventListener("click",function(){
+    if(!run||run.waiting)return;
+    if(!run.paused)pause();
+    var w=where(run.elapsed);run.elapsed+=Math.max(0,w.rem-4);resume();
+  });
+  $("session").appendChild(b);
+}
 function finish(){
   var e=els[run.i];
   run=null;dropWake();hideSession();
@@ -1225,7 +1239,7 @@ function initInstall(){
   var btn=$("install"),banner=$("banner"),deferred=null;
   var standalone=false;
   try{standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}catch(e){}
-  if(window.claude||standalone)return;
+  if(window.claude||standalone||DEV)return;   /* DEV : la coquille propose l'installation */
   var ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
   function hideAll(){btn.hidden=true;banner.hidden=true}
   function ask(){
@@ -1274,7 +1288,7 @@ function buildEndChips(){
 
 /* ---------- démarrage ---------- */
 function boot(data){
-  $("ver").textContent="v"+VERSION;
+  $("ver").textContent="v"+VERSION+(DEV?" DEV":"");if(DEV)devSkip();
   load(data);buildMatcher();buildWordCards();buildEndChips();build();paint();paintWord();initVoice();initInstall();
   var hot=window.claude&&window.claude.hot;
   if(hot&&hot.snapshot)hot.snapshot(function(){return state});
