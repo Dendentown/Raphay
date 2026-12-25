@@ -6,6 +6,7 @@
 <title>Raphay</title>
 <meta name="claude:search" content="Minuteur à quatre boutons programmables. Chaque bouton lance un chrono ou un programme de plusieurs chronos à la suite, répétés ou non, avec pause et reprise. Trois tics marquent les trois dernières secondes puis une sonnerie retentit. Un appui long choisit le bouton que la voix démarre en disant start, go ou c'est parti. Minuteur d'intervalles, chrono de séries, interval timer.">
 <meta name="theme-color" content="#0f151d">
+<script>if (top === self && /^http/.test(location.protocol) && /\/$/.test(location.pathname)) history.replaceState(null, '', 'index.html' + location.search + location.hash);</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -331,8 +332,8 @@ dialog form{display:flex;flex-direction:column;min-height:0;flex:1}
 (function(){
 "use strict";
 var DEV=/[?&]dev\b/.test(location.search);
-if (top === self && /[?&]dev\b/.test(location.search) && /^http/.test(location.protocol)) location.replace('/Repbot/dev/raphay/');
-var VERSION=42;   /* à augmenter à chaque mise à jour, affiché en haut */
+if (top === self && /[?&]dev\b/.test(location.search) && /^http/.test(location.protocol)) location.replace('dev/');
+var VERSION=43;   /* à augmenter à chaque mise à jour, affiché en haut */
 var KEY="quatre-chronos-v1"+(DEV?"-dev":""), MAXSEC=180*60+59, MAXSTEPS=12, MAXPADS=24;
 var DEFAULTS={
   pads:[
